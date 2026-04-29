@@ -1,0 +1,118 @@
+export type EngineType = 'ollama' | 'lmstudio';
+
+export interface LLMModel {
+  name: string;
+  size?: string;
+}
+
+export interface ChatMessage {
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+}
+
+export class LLMProvider {
+  private engine: EngineType;
+  private baseUrl: string;
+  private model: string;
+  private contextLength: number;
+
+  constructor(engine: EngineType = 'ollama', model: string = '', contextLength: number = 2048) {
+    this.engine = engine;
+    this.model = model;
+    this.contextLength = contextLength;
+    this.baseUrl = engine === 'ollama' ? 'http://localhost:11434' : 'http://localhost:1234';
+  }
+
+  setEngine(engine: EngineType) {
+    this.engine = engine;
+    this.baseUrl = engine === 'ollama' ? 'http://localhost:11434' : 'http://localhost:1234';
+  }
+
+  setModel(model: string) {
+    this.model = model;
+  }
+
+  setContextLength(length: number) {
+    this.contextLength = length;
+  }
+
+  async getModels(): Promise<LLMModel[]> {
+    try {
+      if (this.engine === 'ollama') {
+        const res = await fetch(`${this.baseUrl}/api/tags`);
+        if (!res.ok) throw new Error('Ollama 연결 실패');
+        const data = await res.json() as { models: Array<{ name: string; size: number }> };
+        return data.models.map((m) => ({
+          name: m.name,
+          size: m.size ? `${(m.size / 1e9).toFixed(1)}GB` : undefined
+        }));
+      } else {
+        const res = await fetch(`${this.baseUrl}/v1/models`);
+        if (!res.ok) throw new Error('LM Studio 연결 실패');
+        const data = await res.json() as { data: Array<{ id: string }> };
+        return data.data.map((m) => ({ name: m.id }));
+      }
+    } catch (e) {
+      throw new Error(`모델 목록 로딩 실패: ${(e as Error).message}`);
+    }
+  }
+
+  async chat(messages: ChatMessage[]): Promise<string> {
+    if (!this.model) throw new Error('모델을 먼저 선택해주세요');
+
+    try {
+      if (this.engine === 'ollama') {
+        return await this.ollamaChat(messages);
+      } else {
+        return await this.lmstudioChat(messages);
+      }
+    } catch (e) {
+      const msg = (e as Error).message;
+      if (msg.includes('context') || msg.includes('length')) {
+        throw new Error(`컨텍스트 용량 초과 — 설정에서 컨텍스트 길이를 줄여보세요 (현재: ${this.contextLength})`);
+      }
+      throw e;
+    }
+  }
+
+  private async ollamaChat(messages: ChatMessage[]): Promise<string> {
+    const res = await fetch(`${this.baseUrl}/api/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: this.model,
+        messages,
+        options: { num_ctx: this.contextLength },
+        stream: false
+      })
+    });
+    if (!res.ok) throw new Error(`Ollama 오류: ${res.status}`);
+    const data = await res.json() as { message: { content: string } };
+    return data.message.content;
+  }
+
+  private async lmstudioChat(messages: ChatMessage[]): Promise<string> {
+    const res = await fetch(`${this.baseUrl}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: this.model,
+        messages,
+        max_tokens: this.contextLength,
+        stream: false
+      })
+    });
+    if (!res.ok) throw new Error(`LM Studio 오류: ${res.status}`);
+    const data = await res.json() as { choices: Array<{ message: { content: string } }> };
+    return data.choices[0].message.content;
+  }
+
+  async testConnection(): Promise<boolean> {
+    try {
+      await this.getModels();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}

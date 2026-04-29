@@ -1,0 +1,61 @@
+{
+  "name": "kingcle-ai",
+  "displayName": "킹클 AI",
+  "description": "나만의 세컨드 브레인을 로컬 AI에 주입해 AI 에이전트를 만드세요 — 누구든 자신만의 에이전트를 설계할 수 있습니다",
+  "version": "0.0.1",
+  "publisher": "kingcle",
+  "icon": "media/icon.png",
+  "keywords": ["ai", "agent", "ollama", "local llm", "second brain", "lm studio", "chat"],
+  "galleryBanner": {
+    "color": "#0a0a0f",
+    "theme": "dark"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": ["AI", "Other"],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
+  "activationEvents": ["onView:kingcle-ai.chatView"],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "kingcle-ai.open",
+        "title": "킹클 AI 열기",
+        "category": "킹클 AI"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "kingcle-ai-container",
+          "title": "킹클 AI",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "kingcle-ai-container": [
+        {
+          "type": "webview",
+          "id": "kingcle-ai.chatView",
+          "name": "킹클 AI"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "vscode:prepublish": "npm run compile"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.3.0"
+  }
+}
