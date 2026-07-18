@@ -5,3 +5,11 @@ tsconfig.json
 **/*.map
 **/*.ts
 !out/**
+out/**/*.map
+out/*.map
+out/**/*.js.map
+out/**/**/*.map
+*.vsix
+CLAUDE.md
+infographic-brief.md
+supabase_setup.sql

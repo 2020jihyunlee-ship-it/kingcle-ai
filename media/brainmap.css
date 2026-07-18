@@ -1,0 +1,113 @@
+:root{
+  --ink:#dfe7ff; --dim:#8ea2c8; --line:rgba(140,180,255,.14);
+  --mono:'JetBrains Mono',ui-monospace,monospace;
+  --sans:'Noto Sans KR',system-ui,sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#03040c}
+body{font-family:var(--sans);color:var(--ink);-webkit-font-smoothing:antialiased}
+#scene{position:fixed;inset:0;display:block;width:100vw;height:100vh;cursor:grab}
+#scene.dragging{cursor:grabbing}
+
+.ui{position:fixed;z-index:5;pointer-events:none}
+
+#title{top:20px;left:24px;max-width:46ch}
+#title h1{font-size:19px;font-weight:700;letter-spacing:.2px;
+  background:linear-gradient(90deg,#7fe9ff,#b9a7ff 70%);-webkit-background-clip:text;background-clip:text;color:transparent}
+#title p{margin-top:6px;font-size:12px;color:var(--dim);line-height:1.5}
+#title .src{margin-top:9px;font-family:var(--mono);font-size:11px;color:#6f86b3}
+#title .src b{color:#8fd0ff;font-weight:500}
+
+#legend{top:20px;right:24px;display:flex;gap:24px;text-align:left}
+#legend .col h3{font-family:var(--mono);font-size:10.5px;letter-spacing:1.5px;
+  color:#6f86b3;text-transform:uppercase;margin-bottom:9px}
+#legend .row{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:12px;color:#c3d2ef}
+#legend .dot{width:9px;height:9px;border-radius:50%;box-shadow:0 0 8px currentColor;flex:0 0 auto}
+
+#hint{bottom:20px;left:50%;transform:translateX(-50%);font-family:var(--mono);
+  font-size:11px;color:#5f76a3;letter-spacing:.4px;text-align:center}
+#hint b{color:#9fb6e0;font-weight:400}
+
+#replay{position:fixed;z-index:6;bottom:18px;right:22px;pointer-events:auto;
+  font-family:var(--mono);font-size:11.5px;letter-spacing:.5px;color:#bcd0f4;
+  background:rgba(20,32,64,.55);border:1px solid rgba(130,170,255,.28);
+  border-radius:22px;padding:9px 16px;cursor:pointer;backdrop-filter:blur(6px);
+  transition:all .18s ease}
+#replay:hover{color:#fff;border-color:rgba(150,200,255,.6);box-shadow:0 0 18px rgba(90,150,255,.35)}
+#replay svg{vertical-align:-2px;margin-right:6px}
+
+#tip{position:fixed;z-index:7;pointer-events:none;opacity:0;transform:translateY(4px);
+  transition:opacity .12s ease, transform .12s ease;
+  background:rgba(10,18,40,.82);border:1px solid rgba(130,170,255,.32);
+  border-radius:10px;padding:9px 12px;backdrop-filter:blur(8px);max-width:240px;
+  box-shadow:0 8px 30px rgba(0,0,0,.5)}
+#tip.show{opacity:1;transform:translateY(0)}
+#tip .t-topic{font-family:var(--mono);font-size:10.5px;letter-spacing:1px;
+  text-transform:uppercase;display:flex;align-items:center;gap:6px}
+#tip .t-topic .dot{width:8px;height:8px;border-radius:50%;box-shadow:0 0 8px currentColor}
+#tip .t-title{font-size:13.5px;font-weight:500;margin:5px 0 3px;color:#eaf1ff;line-height:1.35}
+#tip .t-deg{font-family:var(--mono);font-size:11px;color:#8ea2c8}
+#tip .t-deg b{color:#8fd0ff;font-weight:500}
+
+#boot{position:fixed;inset:0;z-index:9;display:flex;align-items:center;justify-content:center;
+  background:#03040c;color:#6f86b3;font-family:var(--mono);font-size:12px;letter-spacing:1px;
+  transition:opacity .6s ease}
+#boot.gone{opacity:0;pointer-events:none}
+
+/* 빈 상태 안내 (연동 지식 없음) */
+#empty{position:fixed;z-index:8;left:50%;bottom:64px;transform:translateX(-50%);
+  pointer-events:none;text-align:center;max-width:520px;padding:0 20px;opacity:0;
+  transition:opacity .8s ease}
+#empty.show{opacity:1}
+#empty .e-tag{font-family:var(--mono);font-size:10.5px;letter-spacing:1.5px;
+  text-transform:uppercase;color:#7a5cff}
+#empty p{margin-top:8px;font-size:12.5px;line-height:1.6;color:#9db1d8}
+#empty p b{color:#bcd0f4;font-weight:500}
+
+/* 토픽 교정 메뉴 (성장 학습) */
+#topicMenu{position:fixed;z-index:9;display:none;background:rgba(10,18,40,.96);
+  border:1px solid rgba(130,170,255,.3);border-radius:10px;padding:6px;
+  backdrop-filter:blur(10px);box-shadow:0 10px 30px rgba(0,0,0,.55);
+  max-height:52vh;overflow:auto;pointer-events:auto}
+#topicMenu.show{display:block}
+#topicMenu .tm-head{font-family:var(--mono);font-size:10px;color:#6f86b3;padding:4px 8px 7px;max-width:200px;white-space:normal;line-height:1.4}
+#topicMenu .tm-item{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:7px;
+  cursor:pointer;font-size:12.5px;color:#cdd9f5;white-space:nowrap}
+#topicMenu .tm-item:hover{background:rgba(120,160,255,.18)}
+#topicMenu .tm-item .dot{width:9px;height:9px;border-radius:50%;box-shadow:0 0 8px currentColor;flex:0 0 auto}
+
+/* 검색·정리 (Manager G RAG) */
+#ask{position:fixed;z-index:8;left:50%;top:18px;transform:translateX(-50%);
+  display:flex;gap:8px;width:min(520px,86vw);pointer-events:auto}
+#askInput{flex:1;background:rgba(14,22,46,.82);border:1px solid rgba(130,170,255,.3);
+  border-radius:11px;padding:11px 14px;color:#eaf1ff;font-family:var(--sans);font-size:13.5px;
+  outline:none;backdrop-filter:blur(8px);transition:border-color .15s,box-shadow .15s}
+#askInput::placeholder{color:#6f86b3}
+#askInput:focus{border-color:rgba(150,200,255,.7);box-shadow:0 0 20px rgba(90,150,255,.28)}
+#askBtn{background:linear-gradient(135deg,#6aa0ff,#7a5cff);border:none;border-radius:11px;
+  padding:0 16px;color:#fff;font-weight:700;font-size:13px;cursor:pointer;font-family:var(--sans);
+  transition:filter .15s,transform .1s}
+#askBtn:hover{filter:brightness(1.12)}
+#askBtn:active{transform:scale(.97)}
+#askBtn:disabled{opacity:.55;cursor:default}
+
+#answer{position:fixed;z-index:8;right:24px;top:64px;width:min(380px,84vw);max-height:64vh;
+  overflow:auto;background:rgba(10,18,40,.9);border:1px solid rgba(130,170,255,.3);
+  border-radius:14px;padding:16px 18px;backdrop-filter:blur(10px);
+  box-shadow:0 12px 40px rgba(0,0,0,.55);opacity:0;transform:translateY(-6px);
+  transition:opacity .2s,transform .2s;pointer-events:auto;display:none}
+#answer.show{opacity:1;transform:none;display:block}
+#answer .a-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:9px}
+#answer .a-q{font-family:var(--mono);font-size:11px;letter-spacing:.5px;color:#8fd0ff}
+#answer .a-x{cursor:pointer;color:#6f86b3;font-size:16px;line-height:1;pointer-events:auto;border:none;background:none}
+#answer .a-x:hover{color:#fff}
+#answer .a-body{font-size:13px;line-height:1.65;color:#d7e2ff;white-space:pre-wrap;word-break:break-word}
+#answer .a-loading{font-family:var(--mono);font-size:12px;color:#7a5cff}
+
+@media (max-width:720px){
+  #legend{display:none}
+  #title{left:16px;top:14px;max-width:80vw}
+  #title h1{font-size:16px}
+  #ask{top:auto;bottom:56px}
+  #answer{right:12px;left:12px;width:auto;top:auto;bottom:108px;max-height:46vh}
+}

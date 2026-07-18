@@ -9,8 +9,9 @@
 ## 핵심 기능
 
 - 🧠 **세컨드 브레인** — 나만의 지식·철학·말투를 담은 마크다운 파일을 AI에 주입
-- 🦙 **완전 로컬** — Ollama / LM Studio로 구동, API 비용 없음, 인터넷 불필요
-- 🔗 **GitHub 동기화** — 세컨드 브레인을 프라이빗 레포에 저장, 어디서든 자동 로딩
+- 🦙 **로컬 AI 엔진** — Ollama / LM Studio로 모델을 내 PC에서 구동
+- 🗂️ **로컬 지식 연결** — 마크다운 파일과 옵시디언 노트를 세컨드 브레인으로 활용
+- 🔎 **선택형 웹 검색** — 최신 정보가 필요할 때 DuckDuckGo Instant Answer API 사용
 - ⚡ **VS Code 내장** — 코딩 환경에서 바로 접근
 
 ---
@@ -55,12 +56,16 @@ VS Code 왼쪽 활동 바의 킹클 AI 아이콘을 클릭하세요.
 
 ---
 
-## GitHub 동기화
+## 외부 연결
 
-세컨드 브레인을 GitHub 프라이빗 레포에 저장하면:
-- 여러 PC에서 동기화
-- 버전 관리
-- VS Code 시작 시 자동 로딩
+킹클 AI의 대화 생성은 사용자가 선택한 로컬 AI 엔진(Ollama 또는 LM Studio)을 통해 실행됩니다.
+
+일부 기능은 외부 서비스에 연결될 수 있습니다.
+
+- Supabase: 이용 코드 확인
+- DuckDuckGo Instant Answer API: 선택형 웹 검색
+- Ollama: 로컬 AI 서버 (`localhost:11434`)
+- LM Studio: 로컬 OpenAI 호환 서버 (`localhost:1234`)
 
 ---
 
@@ -70,3 +75,11 @@ VS Code 왼쪽 활동 바의 킹클 AI 아이콘을 클릭하세요.
 |------|----------|---------|
 | Ollama | 11434 | [ollama.com](https://ollama.com) |
 | LM Studio | 1234 | [lmstudio.ai](https://lmstudio.ai) |
+
+---
+
+## 라이선스
+
+킹클 AI 확장 소스 코드는 MIT License로 제공됩니다.
+
+이 확장은 Ollama, LM Studio, Supabase, DuckDuckGo 및 사용자가 설치한 로컬 AI 모델과 연결될 수 있습니다. 각 도구, 서비스, 모델에는 해당 제공자의 라이선스와 이용 약관이 적용됩니다.
