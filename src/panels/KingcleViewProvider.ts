@@ -923,9 +923,15 @@ export class KingcleViewProvider implements vscode.WebviewViewProvider {
     <div class="sheet-body">
       <div class="s-group">
         <div class="s-label">엔진 선택</div>
-        <div class="engine-row">
+        <div class="engine-row" style="flex-wrap:wrap;">
           <button class="eng-btn on" id="ollamaBtn" onclick="setEngine('ollama')">🦙 Ollama</button>
           <button class="eng-btn" id="lmstudioBtn" onclick="setEngine('lmstudio')">🎬 LM Studio</button>
+        </div>
+        <div class="s-label" style="margin-top:8px; opacity:.7;">내 CLI 연결 (BYO · 무료)</div>
+        <div class="engine-row" style="flex-wrap:wrap;">
+          <button class="eng-btn" id="claudeBtn" onclick="setEngine('claude')">🤖 클로드</button>
+          <button class="eng-btn" id="codexBtn" onclick="setEngine('codex')">⚡ 코덱스</button>
+          <button class="eng-btn" id="geminiBtn" onclick="setEngine('gemini')">✨ 제미나이</button>
         </div>
       </div>
       <div class="s-group">
@@ -1092,10 +1098,13 @@ export class KingcleViewProvider implements vscode.WebviewViewProvider {
     }, 3000);
   }
 
+  var ENGINE_BTN_IDS = { ollama:'ollamaBtn', lmstudio:'lmstudioBtn', claude:'claudeBtn', codex:'codexBtn', gemini:'geminiBtn' };
   function setEngine(e) {
     engine = e;
-    document.getElementById('ollamaBtn').className = 'eng-btn' + (e==='ollama'?' on':'');
-    document.getElementById('lmstudioBtn').className = 'eng-btn' + (e==='lmstudio'?' on':'');
+    Object.keys(ENGINE_BTN_IDS).forEach(function(k){
+      var el = document.getElementById(ENGINE_BTN_IDS[k]);
+      if (el) el.className = 'eng-btn' + (e===k ? ' on' : '');
+    });
     vscode.postMessage({ command: 'setEngine', engine: e });
   }
 
