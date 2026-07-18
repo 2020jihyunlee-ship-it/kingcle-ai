@@ -1,4 +1,4 @@
-export type Track = 'standard' | 'entrepreneur' | 'parent' | 'expert' | 'builder';
+export type Track = 'standard' | 'entrepreneur' | 'parent' | 'expert' | 'builder' | 'marketing';
 
 export interface AgentTemplate {
   id: number;
@@ -58,12 +58,23 @@ export const BUILDER_TEMPLATES: AgentTemplate[] = [
   { id: 5, name: 'R · 회고',    role: '문서 검증·완성',  icon: '🔍', systemPrompt: '' },
 ];
 
+// 마케팅부 6인(직원). systemPrompt는 라이선스 검증 후 서버 발급.
+export const MARKETING_TEMPLATES: AgentTemplate[] = [
+  { id: 0, name: '전략기획',   role: '캘린더·소재 기획', icon: '🎯', systemPrompt: '' },
+  { id: 1, name: '카피라이터', role: '채널별 문안',      icon: '✍️', systemPrompt: '' },
+  { id: 2, name: '콘텐츠 제작', role: '숏폼·카드 재가공', icon: '🎬', systemPrompt: '' },
+  { id: 3, name: '분석가',     role: '지표·대시보드',    icon: '📊', systemPrompt: '' },
+  { id: 4, name: '발행 관리자', role: '예약·확인·후속',   icon: '📮', systemPrompt: '' },
+  { id: 5, name: 'QC 게이트',  role: '발행 전 검수',     icon: '🛡️', systemPrompt: '' },
+];
+
 export const GSTAR_GREETINGS: Record<Track, string> = {
   standard: `안녕하세요! 👋 G-STAR 업무형 하네스 총괄 Manager G입니다.\n\n6개 전문 에이전트(Manager G · 목표 · 전략 · 시간 · 실행 · 회고)가 활성화됐습니다.\n위 🤖 버튼을 눌러 에이전트를 전환하며 사용하세요.\n\n지금 어떤 업무에서 가장 막히고 계신가요? 거기서부터 시작해볼게요.`,
   entrepreneur: `안녕하세요! 👋 G-STAR 창업형 하네스 총괄 Manager G입니다.\n\n6개 전문 에이전트(Manager G · 목표 · 전략 · 시간 · 실행 · 회고)가 활성화됐습니다.\n위 🤖 버튼을 눌러 에이전트를 전환하며 사용하세요.\n\n현재 사업의 어느 단계에 계신가요? 오늘 가장 급한 과제 하나를 알려주세요.`,
   parent: `안녕하세요! 👋 G-STAR 부모용 하네스 총괄 Manager G입니다.\n\n6개 전문 에이전트(Manager G · 목표 · 전략 · 루틴 · 실행 · 성장회고)가 활성화됐습니다.\n위 🤖 버튼을 눌러 에이전트를 전환하며 사용하세요.\n\n아이에 대해 오늘 가장 걱정되는 것이 무엇인가요? 거기서부터 함께 시작해봐요.`,
   expert: `안녕하세요! 👋 G-STAR 전문가형 하네스 총괄 Manager G입니다.\n\n6개 전문 에이전트(Manager G · 지식발굴 · 서비스전략 · 콘텐츠일정 · 첫상품실행 · 상품개선)가 활성화됐습니다.\n위 🤖 버튼을 눌러 에이전트를 전환하며 사용하세요.\n\n어떤 분야의 경험과 지식을 갖고 계신가요? 거기서부터 나만의 서비스를 만들어봐요.`,
   builder: `안녕하세요! 👋 G-STAR 빌더형 하네스 총괄 Manager G입니다.\n\n6개 전문 에이전트(Manager G · PRD · 기술스펙 · 유저플로우 · 스키마·구현계획 · 문서검증)가 활성화됐습니다.\n위 🤖 버튼을 눌러 에이전트를 순서대로 전환하며 사용하세요.\n\n어떤 앱을 만들고 싶으신가요? 해결하려는 문제부터 이야기해주세요.`,
+  marketing: `안녕하세요! 👋 킹클 마케팅부입니다.\n\n6인 직원(전략기획 · 카피라이터 · 콘텐츠 제작 · 분석가 · 발행 관리자 · QC 게이트)이 출근했습니다.\n위 🤖 버튼으로 직원을 전환하며 일을 시키세요.\n\n먼저 어떤 채널을 운영하시나요? 온보딩부터 시작해볼게요.`,
 };
 
 export const FREE_GREETING = `안녕하세요! 👋 킹클 AI 무료 체험을 시작합니다.\n\n먼저 ⚙️ 설정에서 AI 엔진(Ollama 또는 LM Studio)을 연결해주세요.\n연결 후 🤖 에이전트를 선택하고, 🧠 브레인팩을 주입하면 나만의 AI 에이전트가 됩니다.`;

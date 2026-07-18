@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
 import { LLMProvider, ChatMessage, EngineType } from '../providers/LLMProvider';
-import { Track, AgentTemplate, STANDARD_TEMPLATES, ENTREPRENEUR_TEMPLATES, PARENT_TEMPLATES, EXPERT_TEMPLATES, BUILDER_TEMPLATES, GSTAR_GREETINGS, FREE_GREETING } from '../templates';
+import { Track, AgentTemplate, STANDARD_TEMPLATES, ENTREPRENEUR_TEMPLATES, PARENT_TEMPLATES, EXPERT_TEMPLATES, BUILDER_TEMPLATES, MARKETING_TEMPLATES, GSTAR_GREETINGS, FREE_GREETING } from '../templates';
 
 const FREE_CODE = '1111';
 
@@ -293,9 +293,11 @@ export class KingclePanel implements vscode.WebviewViewProvider {
                  : track === 'parent'       ? PARENT_TEMPLATES
                  : track === 'expert'       ? EXPERT_TEMPLATES
                  : track === 'builder'      ? BUILDER_TEMPLATES
+                 : track === 'marketing'    ? MARKETING_TEMPLATES
                  : ENTREPRENEUR_TEMPLATES;
     const label = track === 'standard' ? '업무형' : track === 'parent' ? '부모용'
-                : track === 'expert' ? '전문가형' : track === 'builder' ? '빌더형' : '창업형';
+                : track === 'expert' ? '전문가형' : track === 'builder' ? '빌더형'
+                : track === 'marketing' ? '마케팅부' : '창업형';
 
     // 서버에서 브레인팩(systemPrompt) 발급받아 껍데기에 병합
     const prompts = await this._fetchBrainPack(track);
@@ -1008,9 +1010,15 @@ body {
     <!-- 1. 엔진 선택 -->
     <div class="settings-section">
       <div class="settings-label">① AI 엔진 선택</div>
-      <div style="display:flex; gap:7px;">
+      <div style="display:flex; gap:7px; flex-wrap:wrap;">
         <button id="btnOllama" class="engine-pill active" onclick="selectEngine('ollama')">🦙 Ollama<span class="engine-port">:11434</span></button>
         <button id="btnLM"     class="engine-pill"        onclick="selectEngine('lmstudio')">🎬 LM Studio<span class="engine-port">:1234</span></button>
+      </div>
+      <div class="settings-label" style="margin-top:8px; font-size:11px; opacity:.7;">내 CLI 연결 (BYO · 무료)</div>
+      <div style="display:flex; gap:7px; flex-wrap:wrap;">
+        <button id="btnClaude" class="engine-pill" onclick="selectEngine('claude')">🤖 클로드</button>
+        <button id="btnCodex"  class="engine-pill" onclick="selectEngine('codex')">⚡ 코덱스</button>
+        <button id="btnGemini" class="engine-pill" onclick="selectEngine('gemini')">✨ 제미나이</button>
       </div>
       <button class="connect-test-btn" onclick="testConnection()">🔗 연결 확인</button>
     </div>
@@ -1523,10 +1531,13 @@ function dismissWelcome() {
 function closeWelcomeIfDone() {}
 
 // ─── 설정 ───
+var ENGINE_BTN_IDS = { ollama:'btnOllama', lmstudio:'btnLM', claude:'btnClaude', codex:'btnCodex', gemini:'btnGemini' };
 function selectEngine(e) {
   currentEngine = e;
-  document.getElementById('btnOllama').className = 'engine-pill' + (e==='ollama'?' active':'');
-  document.getElementById('btnLM').className     = 'engine-pill' + (e==='lmstudio'?' active':'');
+  Object.keys(ENGINE_BTN_IDS).forEach(function(k){
+    var el = document.getElementById(ENGINE_BTN_IDS[k]);
+    if (el) el.className = 'engine-pill' + (e===k ? ' active' : '');
+  });
   vscode.postMessage({ command: 'setEngine', engine: e });
   loadModels();
 }
