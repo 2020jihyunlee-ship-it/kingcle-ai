@@ -1235,8 +1235,13 @@ window.addEventListener('message', e => {
         const trackLabel = msg.track === 'standard' ? '표준+업무형'
                          : msg.track === 'parent'   ? '부모용'
                          : msg.track === 'entrepreneur' ? '창업형' : null;
-        showFeatureTour(accessLevel, trackLabel);
-        setStatus(accessLevel === 'student' ? '✅ G-STAR 하네스 활성화 — 6 에이전트 세팅 완료' : '✅ 체험 코드 확인 — 기능 활성화');
+        if (msg.track === 'marketing') {
+          showDeptWelcome();
+          setStatus('✅ 킹클 마케팅부 활성화 — 전용 워크스페이스 오픈');
+        } else {
+          showFeatureTour(accessLevel, trackLabel);
+          setStatus(accessLevel === 'student' ? '✅ G-STAR 하네스 활성화 — 6 에이전트 세팅 완료' : '✅ 체험 코드 확인 — 기능 활성화');
+        }
       } else {
         document.getElementById('lockStatus').textContent = '· ACCESS DENIED ·';
         document.getElementById('lockStatus').style.color = '#ff6b6b88';
@@ -1326,6 +1331,20 @@ function showFeatureTour(level, trackLabel) {
       else focusInput();
     };
   });
+}
+
+// 유료 부서(마케팅) 전용 웰컴 — 사이드바는 통로, 무대는 워크스페이스.
+// 사용법·온보딩 안내는 UI에 넣지 않는다(코칭·강의 시간에 전달, 코칭자료/ 참고).
+function showDeptWelcome() {
+  dismissWelcome();
+  const area = document.getElementById('chatArea');
+  const div = document.createElement('div');
+  div.className = 'feature-tour';
+  div.innerHTML = '<div class="tour-title">✅ 킹클 마케팅부 활성화 — 6인 전담 팀이 출근했습니다.</div>' +
+    '<div class="tour-item" id="dw-open"><span class="tour-icon">🚀</span><div><div class="tour-item-title">마케팅부 워크스페이스 열기</div><div class="tour-item-sub">전략기획 · 카피라이터 · 콘텐츠 제작 · 분석가 · 발행 관리자 · QC</div></div><span class="tour-arrow">›</span></div>';
+  area.appendChild(div);
+  area.scrollTop = area.scrollHeight;
+  document.getElementById('dw-open').onclick = () => vscode.postMessage({ command: 'openWorkspace' });
 }
 
 // ─── 팝업 ───
