@@ -1,0 +1,660 @@
+import * as vscode from 'vscode';
+import * as fs from 'fs';
+import { LLMProvider, ChatMessage, EngineType } from '../providers/LLMProvider';
+import { isCliEngine } from '../providers/CliProvider';
+import { AgentTemplate, Track } from '../templates';
+import { getDeptTheme, DeptTheme } from '../theme';
+
+// 직원 캐릭터 아바타 파일 매핑 (media/agents/<track>/<file>). agent id 기준.
+// 파일이 없으면 웹뷰에서 이모지로 자동 폴백.
+const AVATAR_FILES: Partial<Record<Track, Record<number, string>>> = {
+  marketing: { 0: 'strategist.png', 1: 'copywriter.png', 2: 'content.png', 3: 'analyst.png', 4: 'publisher.png', 5: 'qc.png' },
+};
+
+// ─────────────────────────────────────────────────────────────
+// 카멜레온 업무 워크스페이스 (전체 에디터 탭)
+// 비밀코드 검증 성공 시 KingclePanel이 이 패널을 열어 부서로 "변신"시킨다.
+// systemPrompt(판매 상품 본문)는 익스텐션 호스트에만 두고, 웹뷰엔 껍데기(name·role·icon)만 전달.
+// ─────────────────────────────────────────────────────────────
+
+type WsAgent = AgentTemplate; // { id, name, role, icon, systemPrompt }
+
+export class WorkspacePanel {
+  public static current: WorkspacePanel | undefined;
+
+  private readonly _panel: vscode.WebviewPanel;
+  private readonly _context: vscode.ExtensionContext;
+  private _llm: LLMProvider;
+  private _engine: EngineType;
+  private _track: Track;
+  private _theme: DeptTheme;
+  private _agents: WsAgent[];
+  private _histories: ChatMessage[][];
+  private _disposables: vscode.Disposable[] = [];
+
+  public static createOrShow(context: vscode.ExtensionContext, track: Track, agents: WsAgent[]) {
+    const column = vscode.ViewColumn.Active;
+    if (WorkspacePanel.current) {
+      WorkspacePanel.current._reload(track, agents);
+      WorkspacePanel.current._panel.reveal(column);
+      return;
+    }
+    const theme = getDeptTheme(track);
+    const panel = vscode.window.createWebviewPanel(
+      'kingcle-ai.workspace',
+      theme.label,
+      column,
+      {
+        enableScripts: true,
+        retainContextWhenHidden: true,
+        localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, 'media')],
+      },
+    );
+    WorkspacePanel.current = new WorkspacePanel(panel, context, track, agents);
+  }
+
+  private constructor(panel: vscode.WebviewPanel, context: vscode.ExtensionContext, track: Track, agents: WsAgent[]) {
+    this._panel = panel;
+    this._context = context;
+    this._track = track;
+    this._theme = getDeptTheme(track);
+    this._agents = agents;
+    this._histories = agents.map(() => []);
+
+    const savedEngine = (context.globalState.get('kingcle_engine') as EngineType) || 'claude';
+    const savedModel = (context.globalState.get('kingcle_model') as string) || '';
+    const savedCtx = (context.globalState.get('kingcle_contextLength') as number) || 4096;
+    this._engine = savedEngine;
+    this._llm = new LLMProvider(savedEngine, savedModel, savedCtx);
+
+    this._panel.webview.html = this._getHtml();
+    this._panel.onDidDispose(() => this.dispose(), null, this._disposables);
+    this._panel.webview.onDidReceiveMessage(msg => this._handleMessage(msg), null, this._disposables);
+
+    setTimeout(() => this._boot(), 250);
+  }
+
+  private _reload(track: Track, agents: WsAgent[]) {
+    this._track = track;
+    this._theme = getDeptTheme(track);
+    this._agents = agents;
+    this._histories = agents.map(() => []);
+    this._panel.title = this._theme.label;
+    this._panel.webview.html = this._getHtml();
+    setTimeout(() => this._boot(), 250);
+  }
+
+  private _boot() {
+    const hasManager = this._agents.some(a => /manager/i.test(a.name) || a.role.includes('부서장') || a.role.includes('총괄'));
+    const avaMap = AVATAR_FILES[this._track] || {};
+    const agents = this._agents.map(a => {
+      let avatar: string | null = null;
+      const fname = avaMap[a.id];
+      if (fname) {
+        const uri = vscode.Uri.joinPath(this._context.extensionUri, 'media', 'agents', this._track, fname);
+        if (fs.existsSync(uri.fsPath)) avatar = this._panel.webview.asWebviewUri(uri).toString();
+      }
+      return { id: a.id, name: a.name, role: a.role, icon: a.icon, avatar };
+    });
+    this._panel.webview.postMessage({
+      command: 'boot',
+      agents,
+      hasManager,
+      engine: this._engine,
+      model: this._llm.getModel(),
+    });
+    this._refreshModels();
+  }
+
+  private async _handleMessage(msg: { command: string; [key: string]: unknown }) {
+    switch (msg.command) {
+      case 'chat': await this._handleChat(msg.index as number, msg.text as string); break;
+      case 'setEngine': {
+        this._engine = msg.engine as EngineType;
+        this._llm.setEngine(this._engine);
+        this._context.globalState.update('kingcle_engine', this._engine);
+        await this._refreshModels();
+        break;
+      }
+      case 'setModel':
+        this._llm.setModel(msg.model as string);
+        this._context.globalState.update('kingcle_model', msg.model);
+        break;
+      case 'getModels': await this._refreshModels(); break;
+      case 'testConnection': {
+        const ok = await this._llm.testConnection();
+        this._panel.webview.postMessage({ command: 'status', message: ok ? '✅ 엔진 연결 정상' : '⚠️ 엔진에 연결할 수 없습니다', ok });
+        break;
+      }
+      case 'clearHistory':
+        this._histories[msg.index as number] = [];
+        this._panel.webview.postMessage({ command: 'historyCleared', index: msg.index });
+        break;
+    }
+  }
+
+  private async _refreshModels() {
+    try {
+      const models = await this._llm.getModels();
+      // CLI 엔진은 모델 선택 불필요 — getModels가 라벨 하나를 반환
+      if (models.length && !this._llm.getModel() && !isCliEngine(this._engine)) {
+        this._llm.setModel(models[0].name);
+        this._context.globalState.update('kingcle_model', models[0].name);
+      }
+      this._panel.webview.postMessage({
+        command: 'models', engine: this._engine, isCli: isCliEngine(this._engine),
+        models, current: this._llm.getModel(),
+      });
+    } catch {
+      this._panel.webview.postMessage({ command: 'models', engine: this._engine, isCli: isCliEngine(this._engine), models: [], current: '' });
+    }
+  }
+
+  private _trimHistory(history: ChatMessage[], budgetChars: number): ChatMessage[] {
+    const out: ChatMessage[] = [];
+    let total = 0;
+    for (let i = history.length - 1; i >= 0; i--) {
+      const len = history[i].content.length;
+      if (total + len > budgetChars && out.length > 0) break;
+      out.unshift(history[i]);
+      total += len;
+    }
+    return out;
+  }
+
+  private async _handleChat(index: number, text: string) {
+    const agent = this._agents[index];
+    if (!agent) return;
+
+    if (!isCliEngine(this._engine) && !this._llm.getModel()) {
+      this._panel.webview.postMessage({ command: 'error', index, message: '⚙️ 먼저 상단에서 AI 엔진(또는 모델)을 연결해주세요.' });
+      return;
+    }
+
+    const messages: ChatMessage[] = [];
+    if (agent.systemPrompt && agent.systemPrompt.trim()) {
+      messages.push({ role: 'system', content: agent.systemPrompt });
+    }
+    this._histories[index].push({ role: 'user', content: text });
+    const budget = this._llm.getContextLength() * 2;
+    messages.push(...this._trimHistory(this._histories[index], budget));
+
+    this._panel.webview.postMessage({ command: 'thinking', index, enabled: true });
+
+    let full = '';
+    let started = false;
+    try {
+      await this._llm.chatStream(messages, (chunk) => {
+        if (!started) {
+          started = true;
+          this._panel.webview.postMessage({ command: 'thinking', index, enabled: false });
+          this._panel.webview.postMessage({ command: 'streamStart', index, icon: agent.icon });
+        }
+        full += chunk;
+        this._panel.webview.postMessage({ command: 'streamChunk', index, text: chunk });
+      });
+      this._histories[index].push({ role: 'assistant', content: full });
+      this._panel.webview.postMessage({ command: 'streamEnd', index });
+    } catch (e) {
+      this._panel.webview.postMessage({ command: 'thinking', index, enabled: false });
+      this._panel.webview.postMessage({ command: 'streamEnd', index });
+      this._panel.webview.postMessage({ command: 'error', index, message: this._interpretError(e as Error) });
+    }
+  }
+
+  private _interpretError(e: Error): string {
+    const m = e.message.toLowerCase();
+    if (m.includes('econnrefused') || m.includes('fetch failed') || m.includes('failed to fetch') || m.includes('network')) {
+      return '⚠️ AI 엔진에 연결할 수 없습니다. 상단 [연결 확인]을 눌러보세요.\n• BYO-CLI(클로드/코덱스/제미나이): 해당 CLI 설치·로그인 확인\n• Ollama: ollama serve 실행 / LM Studio: 서버 시작';
+    }
+    if (m.includes('abort') || m.includes('timeout') || m.includes('timed out')) {
+      return '⚠️ 응답이 중단됐습니다. 잠시 후 다시 시도하거나 대화를 초기화해주세요.';
+    }
+    return `⚠️ 오류: ${e.message}`;
+  }
+
+  public dispose() {
+    WorkspacePanel.current = undefined;
+    this._panel.dispose();
+    while (this._disposables.length) { this._disposables.pop()?.dispose(); }
+  }
+
+  // ───────────────────────────────────────────────────────────
+  private _getHtml(): string {
+    const t = this._theme;
+    const boot = { deptTag: t.deptTag, label: t.label, icon: t.icon, tagline: t.tagline };
+    return `<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+:root{
+  --accent:${t.accent}; --accent2:${t.accent2}; --glow:${t.glow};
+  --bg:#eef1f8; --panel:#ffffff; --line:rgba(28,32,64,.09);
+  --txt:#181a2e; --muted:#6a6d85; --muted2:#a2a4b8;
+  --card-sh:0 6px 24px rgba(28,32,64,.07); --card-sh-hi:0 24px 50px -20px var(--glow);
+}
+*{box-sizing:border-box; margin:0; padding:0}
+html,body{height:100%}
+body{
+  font-family:'Pretendard','Apple SD Gothic Neo','Malgun Gothic',system-ui,-apple-system,sans-serif;
+  color:var(--txt); overflow:hidden;
+  background:
+    radial-gradient(1200px 700px at 8% -12%, ${t.glow}, transparent 56%),
+    radial-gradient(1000px 640px at 112% 2%, rgba(96,132,255,.12), transparent 55%),
+    linear-gradient(180deg,#ffffff 0%,#eef1f8 100%);
+}
+.view{position:absolute; inset:0; display:flex; flex-direction:column; opacity:0; pointer-events:none; transition:opacity .45s ease}
+.view.active{opacity:1; pointer-events:auto}
+.hidden{display:none}
+
+/* ── 스크롤 ── */
+::-webkit-scrollbar{width:10px; height:10px}
+::-webkit-scrollbar-thumb{background:rgba(28,32,64,.16); border-radius:20px; border:2px solid transparent; background-clip:content-box}
+::-webkit-scrollbar-thumb:hover{background:rgba(28,32,64,.28); background-clip:content-box}
+
+/* ══════════ 대시보드 ══════════ */
+#dashboard{overflow-y:auto; align-items:center}
+.dept-hero{
+  width:100%; max-width:1180px; padding:56px 44px 26px; text-align:center;
+  display:flex; flex-direction:column; align-items:center; animation:heroIn .8s cubic-bezier(.2,.8,.2,1) both;
+}
+.dept-tag{font-size:11.5px; letter-spacing:5px; font-weight:800; color:var(--accent); margin-bottom:20px; opacity:0; animation:fadeUp .7s .1s both}
+.orb-wrap{position:relative; margin-bottom:22px; opacity:0; animation:fadeUp .8s .15s both}
+.orb{
+  width:92px; height:92px; border-radius:26px; display:grid; place-items:center; font-size:44px; position:relative;
+  background:linear-gradient(160deg,#ffffff,#eef2fb);
+  box-shadow:0 18px 44px -14px var(--glow), 0 3px 10px rgba(28,32,64,.08), inset 0 1px 0 #fff;
+}
+.orb::after{content:''; position:absolute; inset:-2px; border-radius:28px; padding:2px;
+  background:linear-gradient(140deg, var(--accent), var(--accent2) 60%, transparent);
+  -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor; mask-composite:exclude; opacity:.85}
+.orb-glow{position:absolute; inset:-26px; border-radius:50%; background:radial-gradient(circle, var(--glow), transparent 66%); filter:blur(10px); z-index:-1; animation:pulse 3.6s ease-in-out infinite}
+.dept-name{font-size:34px; font-weight:800; letter-spacing:-.6px; margin-bottom:10px; opacity:0; animation:fadeUp .8s .2s both;
+  background:linear-gradient(115deg,#20223a 15%, var(--accent)); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent}
+.dept-line{font-size:14.5px; color:var(--muted); margin-bottom:22px; opacity:0; animation:fadeUp .8s .25s both}
+.hero-chips{display:flex; gap:10px; flex-wrap:wrap; justify-content:center; opacity:0; animation:fadeUp .8s .3s both}
+.chip{
+  display:inline-flex; align-items:center; gap:8px; padding:8px 15px; border-radius:100px; font-size:12.5px; font-weight:600;
+  background:var(--panel); border:1px solid var(--line); color:var(--muted); box-shadow:var(--card-sh);
+}
+.chip.live{color:var(--txt)} .chip .dot{width:7px; height:7px; border-radius:50%; background:var(--accent); box-shadow:0 0 10px var(--accent); animation:pulse 2s infinite}
+.chip.engine{cursor:pointer; transition:.2s} .chip.engine:hover{border-color:var(--accent); color:var(--txt)}
+
+.team-wrap{width:100%; max-width:1180px; padding:14px 44px 60px}
+.section-label{font-size:12px; letter-spacing:2px; color:var(--muted2); font-weight:800; margin:22px 4px 14px; text-transform:uppercase}
+.manager-card{
+  display:flex; align-items:center; gap:18px; padding:18px 22px; margin-bottom:10px; border-radius:22px; cursor:pointer; position:relative; overflow:hidden;
+  background:var(--panel); border:1px solid var(--line); box-shadow:var(--card-sh); transition:.28s cubic-bezier(.2,.8,.2,1); animation:fadeUp .6s both;
+}
+.manager-card::before{content:''; position:absolute; inset:0; background:var(--accent); opacity:.05; pointer-events:none}
+.manager-card:hover{transform:translateY(-3px); border-color:var(--accent); box-shadow:var(--card-sh-hi)}
+.manager-card .m-orb{width:60px; height:60px; border-radius:50%; display:grid; place-items:center; font-size:30px; flex-shrink:0; position:relative; overflow:hidden;
+  background:linear-gradient(150deg, var(--accent), var(--accent2)); box-shadow:0 10px 24px -8px var(--glow), 0 0 0 3px #fff, 0 0 0 4px var(--line)}
+.manager-card .m-orb img{width:100%; height:100%; object-fit:cover}
+.m-txt{position:relative} .m-txt .m-role{font-size:11px; letter-spacing:2px; color:var(--accent); font-weight:800; margin-bottom:3px}
+.m-txt .m-name{font-size:18px; font-weight:800}
+.m-cta{margin-left:auto; font-size:13px; color:var(--accent); font-weight:700; position:relative}
+
+.team-grid{display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:16px}
+@media (max-width:760px){.team-grid{grid-template-columns:repeat(2, minmax(0,1fr)) !important}}
+@media (max-width:460px){.team-grid{grid-template-columns:1fr !important}}
+.agent-card{
+  position:relative; padding:30px 20px 24px; border-radius:24px; cursor:pointer; text-align:center;
+  background:var(--panel); border:1px solid var(--line); box-shadow:var(--card-sh);
+  transition:transform .28s cubic-bezier(.2,.8,.2,1), border-color .28s, box-shadow .28s; animation:cardIn .6s both;
+}
+.agent-card:hover{transform:translateY(-6px); border-color:var(--accent); box-shadow:var(--card-sh-hi)}
+.agent-card:hover .a-avatar{transform:scale(1.05)}
+.agent-card:hover .a-cta{gap:9px}
+.a-avatar{
+  width:96px; height:96px; border-radius:50%; margin:0 auto 16px; position:relative; overflow:hidden; transition:.28s;
+  background:linear-gradient(165deg,#f4f7fd,#e7ecf8);
+  box-shadow:0 14px 30px -12px var(--glow), 0 0 0 4px #fff, 0 0 0 5px var(--line);
+}
+.a-avatar img{width:100%; height:100%; object-fit:cover; display:block}
+.a-emoji{position:absolute; inset:0; display:grid; place-items:center; font-size:46px}
+.a-name{font-size:17px; font-weight:800; margin-bottom:5px; letter-spacing:-.2px; color:var(--txt)}
+.a-role{font-size:12.5px; color:var(--muted); line-height:1.5; min-height:19px}
+.a-cta{display:inline-flex; align-items:center; gap:6px; margin-top:16px; font-size:12.5px; font-weight:800; color:var(--accent); transition:.28s}
+
+/* ══════════ 작업창 ══════════ */
+#workview{overflow:hidden}
+.work-head{
+  display:flex; align-items:center; gap:14px; padding:14px 22px; border-bottom:1px solid var(--line);
+  background:rgba(255,255,255,.82); backdrop-filter:blur(16px); flex-shrink:0;
+}
+.back-btn{width:38px; height:38px; border-radius:12px; display:grid; place-items:center; cursor:pointer; font-size:17px; color:var(--muted);
+  background:var(--panel); border:1px solid var(--line); box-shadow:var(--card-sh); transition:.2s; flex-shrink:0}
+.back-btn:hover{color:var(--txt); border-color:var(--accent)}
+.wh-orb{width:44px; height:44px; border-radius:50%; display:grid; place-items:center; font-size:22px; flex-shrink:0; overflow:hidden;
+  background:linear-gradient(150deg, var(--accent), var(--accent2)); box-shadow:0 8px 20px -8px var(--glow), 0 0 0 2px #fff, 0 0 0 3px var(--line)}
+.wh-orb img{width:100%; height:100%; object-fit:cover}
+.wh-txt .wh-name{font-size:15.5px; font-weight:800; line-height:1.2}
+.wh-txt .wh-role{font-size:12px; color:var(--muted)}
+.wh-right{margin-left:auto; display:flex; align-items:center; gap:8px}
+.eng-pill{padding:7px 12px; border-radius:10px; font-size:12px; font-weight:600; cursor:pointer; color:var(--muted);
+  background:var(--panel); border:1px solid var(--line); transition:.18s; white-space:nowrap}
+.eng-pill:hover{color:var(--txt); border-color:var(--accent)}
+.eng-pill.on{color:#fff; background:linear-gradient(120deg,var(--accent),var(--accent2)); border-color:transparent; box-shadow:0 6px 16px -6px var(--glow)}
+.model-sel{padding:7px 10px; border-radius:10px; font-size:12px; background:var(--panel); border:1px solid var(--line); color:var(--txt); max-width:160px; cursor:pointer}
+.icon-btn{width:36px; height:36px; border-radius:10px; display:grid; place-items:center; cursor:pointer; font-size:15px; color:var(--muted);
+  background:var(--panel); border:1px solid var(--line); transition:.2s}
+.icon-btn:hover{color:var(--txt); border-color:var(--accent)}
+
+.chat{flex:1; overflow-y:auto; padding:28px 0}
+.chat-inner{max-width:840px; margin:0 auto; padding:0 28px; display:flex; flex-direction:column; gap:20px}
+.msg{display:flex; gap:13px; animation:msgIn .4s cubic-bezier(.2,.8,.2,1) both}
+.msg .m-ic{width:36px; height:36px; border-radius:50%; display:grid; place-items:center; font-size:18px; flex-shrink:0; overflow:hidden}
+.msg .m-ic img{width:100%; height:100%; object-fit:cover}
+.msg.ai .m-ic{background:linear-gradient(155deg,#ffffff,#eef2fb); border:1px solid var(--line); box-shadow:var(--card-sh)}
+.msg .bubble{padding:13px 17px; border-radius:16px; font-size:14.5px; line-height:1.72; max-width:76%; word-break:break-word}
+.msg.ai .bubble{background:var(--panel); border:1px solid var(--line); box-shadow:var(--card-sh); border-top-left-radius:5px}
+.msg.me{flex-direction:row-reverse}
+.msg.me .m-ic{background:linear-gradient(150deg,var(--accent),var(--accent2)); color:#fff; font-weight:800; border:none}
+.msg.me .bubble{background:linear-gradient(150deg,var(--accent),var(--accent2)); color:#fff; border:none; border-top-right-radius:5px; box-shadow:0 10px 24px -12px var(--glow)}
+.bubble b{font-weight:700} .msg.ai .bubble b{color:#0e0f1c} .bubble .cur{display:inline-block; width:8px; height:16px; background:currentColor; vertical-align:text-bottom; margin-left:2px; border-radius:2px; animation:blink 1s steps(2) infinite; opacity:.6}
+.typing{display:flex; gap:5px; padding:5px 2px} .typing span{width:7px; height:7px; border-radius:50%; background:var(--muted2); animation:bounce 1.3s infinite}
+.typing span:nth-child(2){animation-delay:.18s} .typing span:nth-child(3){animation-delay:.36s}
+
+.welcome{max-width:840px; margin:0 auto; padding:42px 28px; text-align:center; color:var(--muted)}
+.welcome .w-orb{width:84px; height:84px; border-radius:50%; margin:0 auto 18px; display:grid; place-items:center; font-size:40px; overflow:hidden;
+  background:linear-gradient(150deg,var(--accent),var(--accent2)); box-shadow:0 18px 44px -14px var(--glow), 0 0 0 4px #fff, 0 0 0 5px var(--line)}
+.welcome .w-orb img{width:100%; height:100%; object-fit:cover}
+.welcome h3{font-size:20px; color:var(--txt); font-weight:800; margin-bottom:8px}
+.welcome p{font-size:14px; line-height:1.7}
+.qa{display:flex; gap:9px; flex-wrap:wrap; justify-content:center; margin-top:20px}
+.qa button{padding:9px 15px; border-radius:100px; font-size:12.5px; color:var(--muted); background:var(--panel); border:1px solid var(--line); box-shadow:var(--card-sh); cursor:pointer; transition:.2s}
+.qa button:hover{color:var(--txt); border-color:var(--accent)}
+
+.composer{flex-shrink:0; padding:16px 28px 22px; border-top:1px solid var(--line); background:rgba(255,255,255,.82); backdrop-filter:blur(16px)}
+.composer-inner{max-width:840px; margin:0 auto; display:flex; gap:11px; align-items:flex-end;
+  background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:9px 9px 9px 18px; box-shadow:var(--card-sh); transition:border-color .2s, box-shadow .2s}
+.composer-inner:focus-within{border-color:var(--accent); box-shadow:0 0 0 3px var(--glow)}
+.composer textarea{flex:1; background:none; border:none; outline:none; color:var(--txt); font-family:inherit; font-size:14.5px; line-height:1.6; resize:none; max-height:180px; padding:7px 0}
+.composer textarea::placeholder{color:var(--muted2)}
+.send-btn{width:42px; height:42px; border-radius:13px; border:none; cursor:pointer; flex-shrink:0; font-size:17px; color:#fff; display:grid; place-items:center;
+  background:linear-gradient(150deg,var(--accent),var(--accent2)); box-shadow:0 8px 20px -8px var(--glow); transition:.2s}
+.send-btn:hover{transform:translateY(-1px)} .send-btn:disabled{opacity:.4; cursor:default; transform:none}
+.hint{max-width:840px; margin:8px auto 0; font-size:11px; color:var(--muted2); text-align:center}
+
+@keyframes heroIn{from{opacity:0} to{opacity:1}}
+@keyframes fadeUp{from{opacity:0; transform:translateY(14px)} to{opacity:1; transform:translateY(0)}}
+@keyframes cardIn{from{opacity:0; transform:translateY(18px) scale(.98)} to{opacity:1; transform:translateY(0) scale(1)}}
+@keyframes msgIn{from{opacity:0; transform:translateY(10px)} to{opacity:1; transform:translateY(0)}}
+@keyframes pulse{0%,100%{opacity:.55; transform:scale(1)} 50%{opacity:1; transform:scale(1.08)}}
+@keyframes blink{0%{opacity:1} 50%{opacity:0}}
+@keyframes bounce{0%,60%,100%{transform:translateY(0); opacity:.5} 30%{transform:translateY(-6px); opacity:1}}
+</style>
+</head>
+<body>
+
+<!-- ══════════ 대시보드 ══════════ -->
+<div class="view" id="dashboard">
+  <div class="dept-hero">
+    <div class="dept-tag" id="deptTag"></div>
+    <div class="orb-wrap"><div class="orb-glow"></div><div class="orb" id="deptOrb"></div></div>
+    <div class="dept-name" id="deptName"></div>
+    <div class="dept-line" id="deptLine"></div>
+    <div class="hero-chips">
+      <div class="chip live"><span class="dot"></span><span id="staffCount">직원 출근</span></div>
+      <div class="chip engine" id="engineChip" onclick="focusFirstAgent()">⚙️ <span id="engineLabel">엔진 연결</span></div>
+    </div>
+  </div>
+  <div class="team-wrap">
+    <div id="managerSlot"></div>
+    <div class="section-label" id="teamLabel">TEAM</div>
+    <div class="team-grid" id="teamGrid"></div>
+  </div>
+</div>
+
+<!-- ══════════ 작업창 ══════════ -->
+<div class="view" id="workview">
+  <div class="work-head">
+    <div class="back-btn" id="backBtn" onclick="goDashboard()">←</div>
+    <div class="wh-orb" id="whOrb"></div>
+    <div class="wh-txt"><div class="wh-name" id="whName"></div><div class="wh-role" id="whRole"></div></div>
+    <div class="wh-right">
+      <div class="eng-pills" id="engPills" style="display:flex; gap:6px"></div>
+      <select class="model-sel" id="modelSel" style="display:none" onchange="pickModel(this.value)"></select>
+      <div class="icon-btn" title="연결 확인" onclick="testConn()">🔗</div>
+      <div class="icon-btn" title="대화 초기화" onclick="clearChat()">🗑️</div>
+    </div>
+  </div>
+  <div class="chat" id="chat"><div class="chat-inner" id="chatInner"></div></div>
+  <div class="composer">
+    <div class="composer-inner">
+      <textarea id="input" rows="1" placeholder="직원에게 업무를 지시하세요…  (Enter 전송 · Shift+Enter 줄바꿈)"></textarea>
+      <button class="send-btn" id="sendBtn" onclick="send()">↑</button>
+    </div>
+    <div class="hint" id="hint"></div>
+  </div>
+</div>
+
+<script>
+const vscode = acquireVsCodeApi();
+const BOOT = ${JSON.stringify(boot)};
+let AGENTS = [];
+let hasManager = false;
+let active = -1;
+let engine = 'claude';
+let isCli = true;
+let streaming = false;
+let curBubble = null, curRaw = '';
+
+const ENG = [
+  {id:'claude', label:'클로드'}, {id:'codex', label:'코덱스'}, {id:'gemini', label:'제미나이'},
+  {id:'ollama', label:'Ollama'}, {id:'lmstudio', label:'LM Studio'},
+];
+function engLabel(id){ const e = ENG.find(x=>x.id===id); return e?e.label:id; }
+
+function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function fmt(s){ return esc(s).replace(/\\*\\*(.+?)\\*\\*/g,'<b>$1</b>').replace(/\\n/g,'<br>'); }
+// 직원 얼굴: 캐릭터 이미지(avatar)가 있으면 사진, 없으면 이모지 폴백
+function faceHtml(a){ return a && a.avatar ? '<img src="'+a.avatar+'" alt="">' : (a ? a.icon : '🤖'); }
+
+// ── 대시보드 렌더 ──
+function renderDashboard(){
+  document.getElementById('deptTag').textContent = BOOT.deptTag;
+  document.getElementById('deptOrb').textContent = BOOT.icon;
+  document.getElementById('deptName').textContent = BOOT.label;
+  document.getElementById('deptLine').textContent = BOOT.tagline;
+
+  const workers = AGENTS.filter(a=>!a.isManager);
+  document.getElementById('staffCount').textContent = AGENTS.length + '인 출근';
+
+  const mSlot = document.getElementById('managerSlot');
+  mSlot.innerHTML = '';
+  const mgr = AGENTS.find(a=>a.isManager);
+  if(mgr){
+    const d = document.createElement('div');
+    d.className = 'manager-card';
+    d.onclick = ()=>openAgent(mgr._idx);
+    d.innerHTML = '<div class="m-orb">'+faceHtml(mgr)+'</div><div class="m-txt"><div class="m-role">부서장 · '+esc(mgr.role)+'</div><div class="m-name">'+esc(mgr.name)+'</div></div><div class="m-cta">팀 조율 지시 →</div>';
+    mSlot.appendChild(d);
+    document.getElementById('teamLabel').style.display = '';
+  } else {
+    document.getElementById('teamLabel').style.display = workers.length>1 ? '' : 'none';
+  }
+
+  const grid = document.getElementById('teamGrid');
+  grid.innerHTML = '';
+  // 직원 수에 맞춰 균형 배치: 6→3열(3+3), 4→2열(2+2), 5→3열(3+2), 2·3→그대로
+  const nw = workers.length;
+  const nCols = nw <= 3 ? Math.max(nw,1) : (nw === 4 ? 2 : 3);
+  grid.style.gridTemplateColumns = 'repeat('+nCols+', minmax(0,1fr))';
+  workers.forEach((a,i)=>{
+    const c = document.createElement('div');
+    c.className = 'agent-card';
+    c.style.animationDelay = (0.05*i + 0.35)+'s';
+    c.onclick = ()=>openAgent(a._idx);
+    var av = a.avatar ? '<img src="'+a.avatar+'" alt="">' : '<span class="a-emoji">'+a.icon+'</span>';
+    c.innerHTML = '<div class="a-avatar">'+av+'</div><div class="a-name">'+esc(a.name)+'</div><div class="a-role">'+esc(a.role)+'</div><div class="a-cta">지시하기 →</div>';
+    grid.appendChild(c);
+  });
+}
+
+// ── 뷰 전환 ──
+function show(id){
+  ['dashboard','workview'].forEach(v=>document.getElementById(v).classList.toggle('active', v===id));
+}
+function goDashboard(){ if(AGENTS.length<=1) return; active=-1; show('dashboard'); }
+function focusFirstAgent(){ if(AGENTS[0]) openAgent(AGENTS[0]._idx); }
+
+function openAgent(idx){
+  active = idx;
+  const a = AGENTS.find(x=>x._idx===idx);
+  document.getElementById('whOrb').innerHTML = faceHtml(a);
+  document.getElementById('whName').textContent = a.name;
+  document.getElementById('whRole').textContent = a.role;
+  document.getElementById('backBtn').style.display = AGENTS.length<=1 ? 'none' : 'grid';
+  renderEngPills();
+  renderChat(idx);
+  show('workview');
+  setTimeout(()=>document.getElementById('input').focus(), 300);
+}
+
+// ── 엔진 pill ──
+function renderEngPills(){
+  const wrap = document.getElementById('engPills');
+  wrap.innerHTML = '';
+  ENG.forEach(e=>{
+    const b = document.createElement('div');
+    b.className = 'eng-pill'+(e.id===engine?' on':'');
+    b.textContent = e.label;
+    b.onclick = ()=>{ vscode.postMessage({command:'setEngine', engine:e.id}); };
+    wrap.appendChild(b);
+  });
+}
+
+// ── 채팅 ──
+const CHATS = {};
+function renderChat(idx){
+  const inner = document.getElementById('chatInner');
+  const a = AGENTS.find(x=>x._idx===idx);
+  const msgs = CHATS[idx] || [];
+  if(msgs.length===0){
+    inner.innerHTML = '<div class="welcome"><div class="w-orb">'+faceHtml(a)+'</div><h3>'+esc(a.name)+' 직원이 대기 중입니다</h3><p>'+esc(a.role)+' 담당입니다. 아래에 업무를 지시하면 바로 시작합니다.</p></div>';
+    return;
+  }
+  inner.innerHTML = '';
+  msgs.forEach(m=>inner.appendChild(makeMsg(m.role, m.content, faceHtml(a))));
+  scrollDown();
+}
+function makeMsg(role, content, face){
+  const d = document.createElement('div');
+  d.className = 'msg '+(role==='me'?'me':'ai');
+  d.innerHTML = '<div class="m-ic">'+(role==='me'?'나':face)+'</div><div class="bubble">'+fmt(content)+'</div>';
+  return d;
+}
+function scrollDown(){ const c=document.getElementById('chat'); c.scrollTop=c.scrollHeight; }
+
+function send(){
+  const el = document.getElementById('input');
+  const text = el.value.trim();
+  if(!text || streaming || active<0) return;
+  el.value=''; autoGrow(el);
+  (CHATS[active]=CHATS[active]||[]).push({role:'me', content:text});
+  const a = AGENTS.find(x=>x._idx===active);
+  const inner = document.getElementById('chatInner');
+  const w = inner.querySelector('.welcome'); if(w) inner.innerHTML='';
+  inner.appendChild(makeMsg('me', text, faceHtml(a)));
+  scrollDown();
+  streaming = true; document.getElementById('sendBtn').disabled = true;
+  vscode.postMessage({command:'chat', index:active, text});
+}
+function pickModel(m){ vscode.postMessage({command:'setModel', model:m}); }
+function testConn(){ vscode.postMessage({command:'testConnection'}); }
+function clearChat(){ if(active<0) return; CHATS[active]=[]; vscode.postMessage({command:'clearHistory', index:active}); renderChat(active); }
+
+// ── textarea 자동 높이 ──
+function autoGrow(el){ el.style.height='auto'; el.style.height=Math.min(el.scrollHeight,180)+'px'; }
+document.getElementById('input').addEventListener('input', e=>autoGrow(e.target));
+document.getElementById('input').addEventListener('keydown', e=>{
+  if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); send(); }
+});
+
+// ── 익스텐션 → 웹뷰 ──
+window.addEventListener('message', e=>{
+  const m = e.data;
+  switch(m.command){
+    case 'boot':{
+      engine = m.engine;
+      AGENTS = m.agents.map((a,i)=>({...a, _idx:i, isManager:false}));
+      if(m.hasManager){ AGENTS.forEach(a=>{ if(/manager/i.test(a.name)||a.role.includes('총괄')||a.role.includes('부서장')) a.isManager=true; }); }
+      hasManager = m.hasManager;
+      updateEngineChip();
+      renderDashboard();
+      // 자동 스케일: 직원 1명이면 대시보드 건너뛰고 바로 작업창
+      if(AGENTS.length===1){ openAgent(AGENTS[0]._idx); }
+      else { show('dashboard'); }
+      break;
+    }
+    case 'models':{
+      engine = m.engine; isCli = m.isCli;
+      renderEngPills();
+      const sel = document.getElementById('modelSel');
+      if(m.isCli || !m.models.length){ sel.style.display='none'; }
+      else{
+        sel.style.display=''; sel.innerHTML='';
+        m.models.forEach(md=>{ const o=document.createElement('option'); o.value=md.name; o.textContent=md.name; if(md.name===m.current)o.selected=true; sel.appendChild(o); });
+      }
+      updateEngineChip();
+      break;
+    }
+    case 'thinking':{
+      if(m.enabled){
+        const inner=document.getElementById('chatInner');
+        const a=AGENTS.find(x=>x._idx===m.index);
+        const d=document.createElement('div'); d.className='msg ai'; d.id='thinkingRow';
+        d.innerHTML='<div class="m-ic">'+faceHtml(a)+'</div><div class="bubble"><div class="typing"><span></span><span></span><span></span></div></div>';
+        inner.appendChild(d); scrollDown();
+      }
+      break;
+    }
+    case 'streamStart':{
+      const row=document.getElementById('thinkingRow');
+      if(row){ curBubble=row.querySelector('.bubble'); curBubble.innerHTML='<span class="cur"></span>'; row.removeAttribute('id'); }
+      curRaw='';
+      break;
+    }
+    case 'streamChunk':{
+      curRaw += m.text;
+      if(curBubble){ curBubble.innerHTML = fmt(curRaw)+'<span class="cur"></span>'; scrollDown(); }
+      break;
+    }
+    case 'streamEnd':{
+      if(curBubble){ curBubble.innerHTML = fmt(curRaw); }
+      if(curRaw){ (CHATS[m.index]=CHATS[m.index]||[]).push({role:'ai', content:curRaw}); }
+      curBubble=null; curRaw=''; streaming=false; document.getElementById('sendBtn').disabled=false;
+      break;
+    }
+    case 'error':{
+      const row=document.getElementById('thinkingRow'); if(row) row.remove();
+      const inner=document.getElementById('chatInner');
+      const a=AGENTS.find(x=>x._idx===(m.index??active));
+      inner.appendChild(makeMsg('ai', m.message, a?faceHtml(a):'⚠️'));
+      scrollDown(); streaming=false; document.getElementById('sendBtn').disabled=false;
+      break;
+    }
+    case 'status':{
+      document.getElementById('hint').textContent = m.message;
+      setTimeout(()=>{ const h=document.getElementById('hint'); if(h.textContent===m.message) h.textContent=''; }, 3500);
+      break;
+    }
+    case 'historyCleared': break;
+  }
+});
+
+function updateEngineChip(){
+  document.getElementById('engineLabel').textContent = engLabel(engine)+ (isCli?' 연결됨':'');
+}
+
+vscode.postMessage({command:'getModels'});
+</script>
+</body>
+</html>`;
+  }
+}

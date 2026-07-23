@@ -3,6 +3,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { LLMProvider, ChatMessage, EngineType } from '../providers/LLMProvider';
 import { Track, AgentTemplate, STANDARD_TEMPLATES, ENTREPRENEUR_TEMPLATES, PARENT_TEMPLATES, EXPERT_TEMPLATES, BUILDER_TEMPLATES, MARKETING_TEMPLATES, GSTAR_GREETINGS, FREE_GREETING } from '../templates';
+import { WorkspacePanel } from './WorkspacePanel';
 
 const FREE_CODE = '1111';
 
@@ -85,6 +86,15 @@ export class KingclePanel implements vscode.WebviewViewProvider {
     this._context.globalState.update('kingcle_agents', this._agents);
   }
 
+  // 유료 부서 워크스페이스(전체 탭)를 연다. 코드 검증 후 또는 명령/버튼으로 호출.
+  public openWorkspace() {
+    if (!this._track) {
+      vscode.window.showInformationMessage('먼저 비밀코드로 부서를 활성화해주세요.');
+      return;
+    }
+    WorkspacePanel.createOrShow(this._context, this._track, this._agents);
+  }
+
 
   private async _handleMessage(msg: { command: string; [key: string]: unknown }) {
     switch (msg.command) {
@@ -116,6 +126,7 @@ export class KingclePanel implements vscode.WebviewViewProvider {
         this._postStatus('대화 기록 초기화');
         break;
       case 'verifyCode': await this._handleVerifyCode(msg.code as string); break;
+      case 'openWorkspace': this.openWorkspace(); break;
       case 'logout':
         this._accessLevel = 'none';
         this._track = null;
@@ -386,6 +397,8 @@ export class KingclePanel implements vscode.WebviewViewProvider {
 
       if (this._track) {
         await this._handleApplyTemplate(this._track);
+        // 카멜레온 변신 — 전체 에디터 탭 워크스페이스로 부서 열기
+        WorkspacePanel.createOrShow(this._context, this._track, this._agents);
       }
 
       this._view?.webview.postMessage({
@@ -1130,14 +1143,10 @@ body {
       <div class="lock-title">킹클 AI</div>
       <div class="lock-sub">코드를 입력하면<br>AI 에이전트 팀과 브레인 기능이 활성화됩니다</div>
       <div class="code-boxes">
-        <input class="code-box" id="c0" maxlength="1" inputmode="numeric"
-          oninput="onCodeInput(0)" onkeydown="onCodeKey(event,0)">
-        <input class="code-box" id="c1" maxlength="1" inputmode="numeric"
-          oninput="onCodeInput(1)" onkeydown="onCodeKey(event,1)">
-        <input class="code-box" id="c2" maxlength="1" inputmode="numeric"
-          oninput="onCodeInput(2)" onkeydown="onCodeKey(event,2)">
-        <input class="code-box" id="c3" maxlength="1" inputmode="numeric"
-          oninput="onCodeInput(3)" onkeydown="onCodeKey(event,3)">
+        <input class="code-input" id="codeInput" type="text" autocomplete="off" spellcheck="false"
+          placeholder="코드 붙여넣기 (Ctrl+V)"
+          oninput="onCodeInput()" onkeydown="onCodeKey(event)"
+          style="width:100%;box-sizing:border-box;padding:13px 14px;background:#0d0d1a;border:1px solid #7c6af755;border-radius:9px;color:#e8e6ff;font-family:'Consolas','D2Coding',monospace;font-size:15px;letter-spacing:1px;text-align:center;outline:none;text-transform:uppercase;">
       </div>
       <div class="lock-status" id="lockStatus">· ENTER CODE ·</div>
       <div class="lock-error" id="lockError"></div>
@@ -1546,52 +1555,42 @@ function loadModels() { vscode.postMessage({ command: 'getModels', engine: curre
 function testConnection() { vscode.postMessage({ command: 'testConnection' }); }
 function logout() { vscode.postMessage({ command: 'logout' }); }
 
-// ─── 잠금 화면 (4자리 박스) ───
+// ─── 잠금 화면 (코드 붙여넣기) ───
 function openLock() {
-  [0,1,2,3].forEach(i => {
-    const b = document.getElementById('c'+i);
-    b.value = ''; b.classList.remove('filled');
-  });
+  const el = document.getElementById('codeInput');
+  el.value = '';
   document.getElementById('lockError').textContent = '';
   document.getElementById('lockStatus').textContent = '· ENTER CODE ·';
   document.getElementById('lockStatus').style.color = '';
   document.getElementById('lockBtn').disabled = false;
   document.getElementById('lockBtn').textContent = 'UNLOCK →';
   document.getElementById('lockOverlay').classList.add('open');
-  setTimeout(() => document.getElementById('c0').focus(), 120);
+  setTimeout(() => el.focus(), 120);
 }
 function closeLock() { document.getElementById('lockOverlay').classList.remove('open'); }
 
-function onCodeInput(i) {
-  const el = document.getElementById('c'+i);
-  const val = el.value.replace(/[^0-9]/g,'');
-  el.value = val ? val[0] : '';
-  el.classList.toggle('filled', !!el.value);
-  if (el.value && i < 3) document.getElementById('c'+(i+1)).focus();
-  if (i === 3 && el.value) submitCode();
+function onCodeInput() {
+  const el = document.getElementById('codeInput');
+  // 붙여넣기 시 앞뒤 공백·줄바꿈 제거 + 대문자화 (서버 검증도 대문자 정규화)
+  el.value = el.value.replace(/\s+/g, '').toUpperCase();
+  document.getElementById('lockStatus').textContent = el.value ? '· 코드 준비 완료 ·' : '· ENTER CODE ·';
 }
-function onCodeKey(e, i) {
-  if (e.key === 'Backspace' && !document.getElementById('c'+i).value && i > 0) {
-    const prev = document.getElementById('c'+(i-1));
-    prev.value = ''; prev.classList.remove('filled'); prev.focus();
-  }
-  if (e.key === 'Enter') submitCode();
+function onCodeKey(e) {
+  if (e.key === 'Enter') { e.preventDefault(); submitCode(); }
 }
-function getCode() { return [0,1,2,3].map(i => document.getElementById('c'+i).value).join(''); }
+function getCode() { return document.getElementById('codeInput').value.trim(); }
 function fillFreeCode() {
   openLock();
   setTimeout(() => {
-    ['1','1','1','1'].forEach((d, i) => {
-      const b = document.getElementById('c'+i);
-      b.value = d; b.classList.add('filled');
-    });
+    const el = document.getElementById('codeInput');
+    el.value = '1111';
     document.getElementById('lockStatus').textContent = '· 코드 준비 완료 ·';
     document.getElementById('lockBtn').focus();
   }, 150);
 }
 function submitCode() {
   const code = getCode();
-  if (code.length < 4) { document.getElementById('lockError').textContent = '4자리 코드를 입력해주세요'; return; }
+  if (!code) { document.getElementById('lockError').textContent = '코드를 입력하거나 붙여넣어 주세요'; return; }
   document.getElementById('lockError').textContent = '';
   vscode.postMessage({ command: 'verifyCode', code });
 }

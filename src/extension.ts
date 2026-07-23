@@ -20,6 +20,10 @@ export function activate(context: vscode.ExtensionContext) {
       vscode.commands.executeCommand('kingcle-ai.chatView.focus');
     })
   );
+  // 유료 부서 워크스페이스(전체 탭) 열기
+  context.subscriptions.push(
+    vscode.commands.registerCommand('kingcle-ai.workspace', () => provider.openWorkspace())
+  );
   // 제2의 뇌: 마지막 그래프가 있으면 그대로, 없으면 샘플
   context.subscriptions.push(
     vscode.commands.registerCommand('kingcle-ai.brainMap', () => {

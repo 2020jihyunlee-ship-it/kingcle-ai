@@ -63,6 +63,11 @@
         "category": "킹클 AI"
       },
       {
+        "command": "kingcle-ai.workspace",
+        "title": "부서 워크스페이스 열기",
+        "category": "킹클 AI"
+      },
+      {
         "command": "kingcle-ai.brainMap",
         "title": "제2의 뇌 · 지식 그래프 열기",
         "category": "킹클 AI"
