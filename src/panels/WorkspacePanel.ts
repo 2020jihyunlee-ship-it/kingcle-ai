@@ -11,6 +11,19 @@ const AVATAR_FILES: Partial<Record<Track, Record<number, string>>> = {
   marketing: { 0: 'strategist.png', 1: 'copywriter.png', 2: 'content.png', 3: 'analyst.png', 4: 'publisher.png', 5: 'qc.png', 6: 'crm.png' },
 };
 
+// 직원별 추천 엔진 — 매칭 전 고객에게 안내(품질 절대우선: 핵심 창작·실행·검수=클로드, 수치=코덱스, 정형=제미나이)
+const ENGINE_RECS: Partial<Record<Track, Record<number, { engine: EngineType; why: string }>>> = {
+  marketing: {
+    0: { engine: 'claude', why: '부서장 오케스트레이션·기획 추론 — 품질 최우선 자리' },
+    1: { engine: 'claude', why: '한국어 카피의 뉘앙스·톤 제어에 가장 강함' },
+    2: { engine: 'claude', why: '실물 제작(파일 생성·편집 스크립트 실행) 능력 최강' },
+    3: { engine: 'codex', why: '수치·데이터 분석과 코드 기반 리포트에 강점' },
+    4: { engine: 'gemini', why: '체크리스트 정형 업무라 품질 차이가 거의 없음 — 가벼운 엔진으로 충분' },
+    5: { engine: 'claude', why: '검수 판정 품질이 부서 전체 품질을 결정' },
+    6: { engine: 'claude', why: 'Apps Script·랜딩페이지 코드 생성 정확도' },
+  },
+};
+
 // ─────────────────────────────────────────────────────────────
 // 카멜레온 업무 워크스페이스 (전체 에디터 탭)
 // 비밀코드 검증 성공 시 KingclePanel이 이 패널을 열어 부서로 "변신"시킨다.
@@ -116,8 +129,9 @@ export class WorkspacePanel {
       workdir: (this._context.globalState.get('kingcle_workdir') as string) || '',
       // 전략기획 = 부서장 겸직 (DEPT §2: 루프 오케스트레이터. 별도 7번 직원 없음)
       managerIdx: this._track === 'marketing' ? this._agents.findIndex(a => a.name.includes('전략기획')) : -1,
-      // 직원별 엔진 (오버라이드 없으면 부서 기본)
+      // 직원별 엔진 (오버라이드 없으면 부서 기본) + 추천 엔진
       engines: this._agents.map((_, i) => this._agentEngines[i]?.engine || this._engine),
+      recs: this._agents.map((_, i) => ENGINE_RECS[this._track]?.[i] || null),
     });
     this._refreshModels();
   }
@@ -670,6 +684,9 @@ body{
   background:var(--panel); border:1px solid var(--line); transition:.18s; white-space:nowrap}
 .eng-pill:hover{color:var(--txt); border-color:var(--accent)}
 .eng-pill.on{color:#fff; background:linear-gradient(120deg,var(--accent),var(--accent2)); border-color:transparent; box-shadow:0 6px 16px -6px var(--glow)}
+.eng-pill.rec{position:relative}
+.eng-pill.rec::after{content:'추천'; position:absolute; top:-8px; right:-7px; font-size:9px; font-weight:800; padding:1px 6px; border-radius:8px; color:#fff;
+  background:linear-gradient(120deg,var(--accent),var(--accent2)); box-shadow:0 3px 8px -3px var(--glow)}
 .model-sel{padding:7px 10px; border-radius:10px; font-size:12px; background:var(--panel); border:1px solid var(--line); color:var(--txt); max-width:160px; cursor:pointer}
 .icon-btn{width:36px; height:36px; border-radius:10px; display:grid; place-items:center; cursor:pointer; font-size:15px; color:var(--muted);
   background:var(--panel); border:1px solid var(--line); transition:.2s}
@@ -918,6 +935,11 @@ function openAgent(idx){
   updateRelayPill();
   renderChat(idx);
   show('workview');
+  // 매칭 전 추천 안내 — 선택은 고객, 추천만 표시
+  const hint = document.getElementById('hint');
+  if(a.rec && a.rec.engine!==agentEngine(idx)){
+    hint.textContent = '💡 '+a.name+' 직원은 '+engLabel(a.rec.engine)+' 매칭을 추천합니다 — '+a.rec.why;
+  } else { hint.textContent = ''; }
   vscode.postMessage({command:'getModels', index:idx});
   setTimeout(()=>document.getElementById('input').focus(), 300);
 }
@@ -928,11 +950,13 @@ function renderEngPills(){
   const wrap = document.getElementById('engPills');
   wrap.innerHTML = '';
   const cur = agentEngine(active);
+  const rec = (AGENTS.find(x=>x._idx===active)||{}).rec;
   ENG.forEach(e=>{
     const b = document.createElement('div');
-    b.className = 'eng-pill'+(e.id===cur?' on':'');
+    const isRec = !!(rec && rec.engine===e.id);
+    b.className = 'eng-pill'+(e.id===cur?' on':'')+(isRec?' rec':'');
     b.textContent = e.label;
-    b.title = '이 직원에게 '+e.label+' 엔진 매칭';
+    b.title = isRec ? ('💡 추천: '+rec.why) : ('이 직원에게 '+e.label+' 엔진 매칭');
     b.onclick = ()=>{
       const a=AGENTS.find(x=>x._idx===active); if(a) a.engine=e.id;
       renderEngPills(); renderDashboard();
@@ -1016,7 +1040,7 @@ window.addEventListener('message', e=>{
   switch(m.command){
     case 'boot':{
       engine = m.engine;
-      AGENTS = m.agents.map((a,i)=>({...a, _idx:i, engine:(m.engines&&m.engines[i])||m.engine, isManager:false}));
+      AGENTS = m.agents.map((a,i)=>({...a, _idx:i, engine:(m.engines&&m.engines[i])||m.engine, rec:(m.recs&&m.recs[i])||null, isManager:false}));
       if(m.hasManager){ AGENTS.forEach(a=>{ if(/manager/i.test(a.name)||a.role.includes('총괄')||a.role.includes('부서장')) a.isManager=true; }); }
       hasManager = m.hasManager;
       if(typeof m.managerIdx==='number' && m.managerIdx>=0 && AGENTS[m.managerIdx]){ AGENTS[m.managerIdx].isManager=true; hasManager=true; }
