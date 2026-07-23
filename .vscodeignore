@@ -13,3 +13,15 @@ out/**/**/*.map
 CLAUDE.md
 infographic-brief.md
 supabase_setup.sql
+
+# 내부 설계·사업 문서 및 코칭 교재 — 고객 배포 패키지에서 제외 (IP 보호)
+WORKSPACE_DESIGN.md
+AGENT_MODE_DESIGN.md
+PRD.md
+BUSINESS_DESIGN.md
+BM_TRANSITION_PLAN.md
+META_TOOL_DESIGN.md
+DEPT_마케팅부서.md
+JD_마케팅직원.md
+코칭자료/**
+.gitignore
