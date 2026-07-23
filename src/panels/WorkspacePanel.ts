@@ -8,7 +8,7 @@ import { getDeptTheme, DeptTheme } from '../theme';
 // 직원 캐릭터 아바타 파일 매핑 (media/agents/<track>/<file>). agent id 기준.
 // 파일이 없으면 웹뷰에서 이모지로 자동 폴백.
 const AVATAR_FILES: Partial<Record<Track, Record<number, string>>> = {
-  marketing: { 0: 'strategist.png', 1: 'copywriter.png', 2: 'content.png', 3: 'analyst.png', 4: 'publisher.png', 5: 'qc.png' },
+  marketing: { 0: 'strategist.png', 1: 'copywriter.png', 2: 'content.png', 3: 'analyst.png', 4: 'publisher.png', 5: 'qc.png', 6: 'crm.png' },
 };
 
 // ─────────────────────────────────────────────────────────────
