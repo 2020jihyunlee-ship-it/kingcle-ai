@@ -5,7 +5,7 @@ import { Track } from './templates';
 // 새 부서 추가 = 여기 한 줄만 늘리면 익스텐션 코드 수정 없이 자동 변신.
 export interface DeptTheme {
   icon: string;      // 부서 대표 이모지
-  label: string;     // 예: "킹클 마케팅부"
+  label: string;     // 예: "AI 마케팅부"
   deptTag: string;   // 영문 태그(상단 소문구) 예: "MARKETING DEPARTMENT"
   tagline: string;   // 부서 한 줄 소개
   accent: string;    // 주 액센트(HEX)
@@ -15,7 +15,7 @@ export interface DeptTheme {
 
 export const DEPT_THEME: Record<Track, DeptTheme> = {
   marketing: {
-    icon: '📣', label: '킹클 마케팅부', deptTag: 'MARKETING DEPARTMENT',
+    icon: '📣', label: 'AI 마케팅부', deptTag: 'MARKETING DEPARTMENT',
     tagline: '브랜드를 세상에 알리는 정예 마케팅 직원',
     accent: '#ff7a59', accent2: '#ffb27a', glow: 'rgba(255,122,89,0.45)',
   },

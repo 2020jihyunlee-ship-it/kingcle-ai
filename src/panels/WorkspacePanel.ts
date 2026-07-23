@@ -89,6 +89,7 @@ export class WorkspacePanel {
     );
     this._agentEngines = (context.globalState.get('kingcle_agent_engines') as Record<number, { engine: EngineType; model: string }>) || {};
 
+    this._panel.title = this._deptLabel();
     this._panel.webview.html = this._getHtml();
     this._panel.onDidDispose(() => this.dispose(), null, this._disposables);
     this._panel.webview.onDidReceiveMessage(msg => this._handleMessage(msg), null, this._disposables);
@@ -101,7 +102,7 @@ export class WorkspacePanel {
     this._theme = getDeptTheme(track);
     this._agents = agents;
     this._histories = agents.map(() => []);
-    this._panel.title = this._theme.label;
+    this._panel.title = this._deptLabel();
     this._panel.webview.html = this._getHtml();
     setTimeout(() => this._boot(), 250);
   }
@@ -185,6 +186,7 @@ export class WorkspacePanel {
       case 'getModels': await this._refreshModels(typeof msg.index === 'number' ? msg.index : -1); break;
       case 'setOnboarding': await this._handleSetOnboarding(); break;
       case 'setAgentMode': await this._handleToggleAgentMode(); break;
+      case 'renameDept': await this._handleRenameDept(); break;
       case 'testConnection': {
         const idx = typeof msg.index === 'number' ? msg.index : -1;
         const ok = await (idx >= 0 ? this._llmFor(idx) : this._llm).testConnection();
@@ -226,6 +228,14 @@ export class WorkspacePanel {
       await this._context.globalState.update('kingcle_onboarding', content);
       this._panel.webview.postMessage({ command: 'onboardingState', on: true });
       vscode.window.showInformationMessage('✅ 온보딩 브리핑 등록 완료 — 이제 모든 직원에게 자동 적용됩니다.');
+      // 브리핑의 브랜드명으로 부서 간판 제안 (선택은 고객)
+      const brand = this._parseBrand(content);
+      const currentCompany = ((this._context.globalState.get('kingcle_company') as string) || '').trim();
+      if (brand && brand !== currentCompany) {
+        vscode.window.showInformationMessage(`부서 간판을 '${brand} 마케팅부'로 바꿀까요?`, '적용').then(sel => {
+          if (sel) this._applyCompany(brand);
+        });
+      }
     } catch {
       vscode.window.showErrorMessage('파일을 읽지 못했습니다.');
     }
@@ -282,7 +292,7 @@ export class WorkspacePanel {
     const roster = this._agents.map(a => `${a.name}(${a.role})`).join(', ');
     return [
       '<dept_head>',
-      '너는 킹클 마케팅부의 부서장(전략기획 겸직)이다. 사용자의 지시를 부서 프로젝트로 지휘한다.',
+      '너는 AI 마케팅부의 부서장(전략기획 겸직)이다. 사용자의 지시를 부서 프로젝트로 지휘한다.',
       `부서원: ${roster}`,
       '원칙: ① 품질 절대우선 — 결과물의 품질이 가장 중요하다. 속도·토큰·편의는 품질을 깎는 이유가 될 수 없고, 품질 미달이면 QC 재작업을 주저하지 않는다 ② 필요한 직원만 투입 ③ 발행물이 있으면 QC 게이트를 발행 관리자보다 먼저 ④ 실측 수치 분석은 분석가에게 ⑤ 정직 원칙 — 실측 없는 값은 [추정] 표기, 지어내지 않는다 ⑥ 사용자 확인 지점(캘린더 승인·발행 최종 검수)은 최종 보고에 명시한다.',
       '</dept_head>',
@@ -449,6 +459,41 @@ export class WorkspacePanel {
     return out;
   }
 
+  // ── 부서 간판: 고객 회사명 붙이기 (예: "킹클코치 마케팅부") ──
+  private _deptLabel(): string {
+    const c = ((this._context.globalState.get('kingcle_company') as string) || '').trim();
+    if (c && this._track === 'marketing') return `${c} 마케팅부`;
+    return this._theme.label;
+  }
+
+  private async _applyCompany(name: string) {
+    await this._context.globalState.update('kingcle_company', name);
+    const label = this._deptLabel();
+    this._panel.title = label;
+    this._panel.webview.postMessage({ command: 'deptLabel', label });
+  }
+
+  // 온보딩 브리핑에서 "이름/브랜드:" 값 추출 — (예:…) 같은 미기입 값은 무시
+  private _parseBrand(onboarding: string): string {
+    const m = onboarding.match(/이름\/브랜드\s*[:：]\s*(.+)/);
+    if (!m) return '';
+    const v = m[1].trim();
+    if (!v || v.startsWith('(')) return '';
+    return v.replace(/\(.*?\)/g, '').trim().slice(0, 20);
+  }
+
+  private async _handleRenameDept() {
+    const current = ((this._context.globalState.get('kingcle_company') as string) || '').trim();
+    const input = await vscode.window.showInputBox({
+      title: '부서 간판 — 회사/브랜드 이름',
+      prompt: '비우고 확인하면 기본(AI 마케팅부)으로 돌아갑니다',
+      value: current,
+      placeHolder: '예: 킹클코치',
+    });
+    if (input === undefined) return;
+    await this._applyCompany(input.trim());
+  }
+
   // ── 직원별 LLM 프로바이더 ──
   private _engineFor(index: number): EngineType {
     return this._agentEngines[index]?.engine || this._engine;
@@ -562,7 +607,7 @@ export class WorkspacePanel {
   // ───────────────────────────────────────────────────────────
   private _getHtml(): string {
     const t = this._theme;
-    const boot = { deptTag: t.deptTag, label: t.label, icon: t.icon, tagline: t.tagline };
+    const boot = { deptTag: t.deptTag, label: this._deptLabel(), icon: t.icon, tagline: t.tagline };
     return `<!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -764,7 +809,7 @@ body{
   <div class="dept-hero">
     <div class="dept-tag" id="deptTag"></div>
     <div class="orb-wrap"><div class="orb-glow"></div><div class="orb" id="deptOrb"></div></div>
-    <div class="dept-name" id="deptName"></div>
+    <div class="dept-name" id="deptName" style="cursor:pointer" title="클릭해서 회사 이름 붙이기 (예: 킹클코치 마케팅부)" onclick="renameDept()"></div>
     <div class="dept-line" id="deptLine"></div>
     <div class="hero-chips">
       <div class="chip live"><span class="dot"></span><span id="staffCount">직원 출근</span></div>
@@ -1015,6 +1060,7 @@ function pickModel(m){ vscode.postMessage({command:'setModel', model:m, index:ac
 function testConn(){ vscode.postMessage({command:'testConnection', index:active}); }
 function setOb(){ vscode.postMessage({command:'setOnboarding'}); }
 function setAgent(){ vscode.postMessage({command:'setAgentMode'}); }
+function renameDept(){ vscode.postMessage({command:'renameDept'}); }
 function updateAgent(on, dir){
   const b=document.getElementById('agentBtn');
   if(b){ b.classList.toggle('on', !!on); b.title = on ? ('🛠️ 실물 제작 모드 ON — 작업 폴더: '+dir) : '실물 제작 모드 — 직원이 작업 폴더에서 실제 파일을 만듭니다'; }
@@ -1121,6 +1167,7 @@ window.addEventListener('message', e=>{
     }
     case 'onboardingState': updateOb(!!m.on); break;
     case 'agentModeState': updateAgent(!!m.on, m.dir||''); break;
+    case 'deptLabel':{ BOOT.label=m.label; const dn=document.getElementById('deptName'); if(dn) dn.textContent=m.label; break; }
     case 'historyCleared': break;
   }
 });

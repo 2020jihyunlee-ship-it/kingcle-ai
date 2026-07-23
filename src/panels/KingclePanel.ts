@@ -1237,7 +1237,7 @@ window.addEventListener('message', e => {
                          : msg.track === 'entrepreneur' ? '창업형' : null;
         if (msg.track === 'marketing') {
           showDeptWelcome();
-          setStatus('✅ 킹클 마케팅부 활성화 — 전용 워크스페이스 오픈');
+          setStatus('✅ AI 마케팅부 활성화 — 전용 워크스페이스 오픈');
         } else {
           showFeatureTour(accessLevel, trackLabel);
           setStatus(accessLevel === 'student' ? '✅ G-STAR 하네스 활성화 — 6 에이전트 세팅 완료' : '✅ 체험 코드 확인 — 기능 활성화');
@@ -1340,7 +1340,7 @@ function showDeptWelcome() {
   const area = document.getElementById('chatArea');
   const div = document.createElement('div');
   div.className = 'feature-tour';
-  div.innerHTML = '<div class="tour-title">✅ 킹클 마케팅부 활성화 — 6인 전담 팀이 출근했습니다.</div>' +
+  div.innerHTML = '<div class="tour-title">✅ AI 마케팅부 활성화 — 6인 전담 팀이 출근했습니다.</div>' +
     '<div class="tour-item" id="dw-open"><span class="tour-icon">🚀</span><div><div class="tour-item-title">마케팅부 워크스페이스 열기</div><div class="tour-item-sub">전략기획 · 카피라이터 · 콘텐츠 제작 · 분석가 · 발행 관리자 · QC</div></div><span class="tour-arrow">›</span></div>';
   area.appendChild(div);
   area.scrollTop = area.scrollHeight;
