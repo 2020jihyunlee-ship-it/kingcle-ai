@@ -32,6 +32,9 @@ export class WorkspacePanel {
   private _histories: ChatMessage[][];
   private _disposables: vscode.Disposable[] = [];
   private _projectRunning = false;
+  // 직원별 엔진/모델 오버라이드 — 없으면 부서 기본(this._engine/this._llm) 사용
+  private _agentEngines: Record<number, { engine: EngineType; model: string }> = {};
+  private _llmCache = new Map<string, LLMProvider>();
 
   public static createOrShow(context: vscode.ExtensionContext, track: Track, agents: WsAgent[]) {
     const column = vscode.ViewColumn.Active;
@@ -71,6 +74,7 @@ export class WorkspacePanel {
       !!context.globalState.get('kingcle_agent_mode'),
       (context.globalState.get('kingcle_workdir') as string) || '',
     );
+    this._agentEngines = (context.globalState.get('kingcle_agent_engines') as Record<number, { engine: EngineType; model: string }>) || {};
 
     this._panel.webview.html = this._getHtml();
     this._panel.onDidDispose(() => this.dispose(), null, this._disposables);
@@ -112,6 +116,8 @@ export class WorkspacePanel {
       workdir: (this._context.globalState.get('kingcle_workdir') as string) || '',
       // 전략기획 = 부서장 겸직 (DEPT §2: 루프 오케스트레이터. 별도 7번 직원 없음)
       managerIdx: this._track === 'marketing' ? this._agents.findIndex(a => a.name.includes('전략기획')) : -1,
+      // 직원별 엔진 (오버라이드 없으면 부서 기본)
+      engines: this._agents.map((_, i) => this._agentEngines[i]?.engine || this._engine),
     });
     this._refreshModels();
   }
@@ -123,21 +129,51 @@ export class WorkspacePanel {
         else await this._handleChat(msg.index as number, msg.text as string);
         break;
       case 'setEngine': {
-        this._engine = msg.engine as EngineType;
-        this._llm.setEngine(this._engine);
-        this._context.globalState.update('kingcle_engine', this._engine);
-        await this._refreshModels();
+        // 직원별 엔진 매칭 — index가 있으면 그 직원에게만 적용, "모든 직원 적용" 선택 시 부서 기본 변경
+        const idx = typeof msg.index === 'number' ? msg.index : -1;
+        const engine = msg.engine as EngineType;
+        if (idx >= 0) {
+          this._agentEngines[idx] = { engine, model: '' };
+          await this._context.globalState.update('kingcle_agent_engines', this._agentEngines);
+          const name = this._agents[idx]?.name || '직원';
+          vscode.window.showInformationMessage(`${name}에게 이 엔진을 매칭했습니다.`, '모든 직원에게 적용').then(async sel => {
+            if (sel) {
+              this._engine = engine;
+              this._llm.setEngine(engine);
+              this._agentEngines = {};
+              await this._context.globalState.update('kingcle_engine', engine);
+              await this._context.globalState.update('kingcle_agent_engines', {});
+              this._boot();
+            }
+          });
+        } else {
+          this._engine = engine;
+          this._llm.setEngine(engine);
+          this._context.globalState.update('kingcle_engine', engine);
+        }
+        await this._refreshModels(idx);
         break;
       }
-      case 'setModel':
-        this._llm.setModel(msg.model as string);
-        this._context.globalState.update('kingcle_model', msg.model);
+      case 'setModel': {
+        const idx = typeof msg.index === 'number' ? msg.index : -1;
+        const model = msg.model as string;
+        if (idx >= 0) {
+          if (!this._agentEngines[idx]) this._agentEngines[idx] = { engine: this._engine, model };
+          else this._agentEngines[idx].model = model;
+          await this._context.globalState.update('kingcle_agent_engines', this._agentEngines);
+          this._llmFor(idx).setModel(model);
+        } else {
+          this._llm.setModel(model);
+          this._context.globalState.update('kingcle_model', model);
+        }
         break;
-      case 'getModels': await this._refreshModels(); break;
+      }
+      case 'getModels': await this._refreshModels(typeof msg.index === 'number' ? msg.index : -1); break;
       case 'setOnboarding': await this._handleSetOnboarding(); break;
       case 'setAgentMode': await this._handleToggleAgentMode(); break;
       case 'testConnection': {
-        const ok = await this._llm.testConnection();
+        const idx = typeof msg.index === 'number' ? msg.index : -1;
+        const ok = await (idx >= 0 ? this._llmFor(idx) : this._llm).testConnection();
         this._panel.webview.postMessage({ command: 'status', message: ok ? '✅ 엔진 연결 정상' : '⚠️ 엔진에 연결할 수 없습니다', ok });
         break;
       }
@@ -183,7 +219,8 @@ export class WorkspacePanel {
 
   // 실물 제작 모드 토글 — 작업 폴더(cwd) + CLI 자율 실행 플래그. AGENT_MODE_DESIGN.md 참고.
   private async _handleToggleAgentMode() {
-    if (!isCliEngine(this._engine)) {
+    const inUse = [this._engine, ...Object.values(this._agentEngines).map(o => o.engine)];
+    if (!inUse.some(e => isCliEngine(e))) {
       vscode.window.showWarningMessage('실물 제작 모드는 CLI 엔진(클로드·코덱스·제미나이)에서만 사용할 수 있습니다.');
       return;
     }
@@ -196,7 +233,7 @@ export class WorkspacePanel {
       if (!pick) return;
       if (pick.startsWith('🛑')) {
         await this._context.globalState.update('kingcle_agent_mode', false);
-        this._llm.setAgentMode(false, (this._context.globalState.get('kingcle_workdir') as string) || '');
+        this._setAgentModeAll(false, (this._context.globalState.get('kingcle_workdir') as string) || '');
         this._panel.webview.postMessage({ command: 'agentModeState', on: false, dir: '' });
         vscode.window.showInformationMessage('실물 제작 모드를 껐습니다.');
         return;
@@ -210,7 +247,7 @@ export class WorkspacePanel {
     const dir = folders[0].fsPath;
     await this._context.globalState.update('kingcle_agent_mode', true);
     await this._context.globalState.update('kingcle_workdir', dir);
-    this._llm.setAgentMode(true, dir);
+    this._setAgentModeAll(true, dir);
     this._panel.webview.postMessage({ command: 'agentModeState', on: true, dir });
     vscode.window.showInformationMessage(`🛠️ 실물 제작 모드 ON — 작업 폴더: ${dir}`);
   }
@@ -243,12 +280,13 @@ export class WorkspacePanel {
   }
 
   // 부서장이 지시를 읽고 작업 계획(JSON)을 세운다. 실패 시 null → 기본 루프 폴백.
-  private async _planDeptProject(mgr: WsAgent, goal: string): Promise<{ agent: string; task: string }[] | null> {
-    const sys = [...this._systemFor(mgr), this._deptHeadPrompt()];
+  private async _planDeptProject(managerIdx: number, mgr: WsAgent, goal: string): Promise<{ agent: string; task: string }[] | null> {
+    const llm = this._llmFor(managerIdx);
+    const sys = [...this._systemFor(mgr, llm), this._deptHeadPrompt()];
     const names = this._agents.map(a => a.name).join('", "');
     const ask = `[부서 프로젝트 지시]\n${goal}\n\n위 지시를 수행할 작업 계획을 아래 JSON 형식으로만 출력하라(설명·코드펜스 금지):\n{"steps":[{"agent":"직원 이름","task":"그 직원에게 내릴 구체적 임무"}]}\n규칙: steps는 2~6개, agent는 "${names}" 중 하나, 배열 순서대로 실행된다. 검수가 필요한 산출물이 있으면 QC 게이트 단계를 포함하라.`;
     try {
-      const raw = await this._llm.chat([
+      const raw = await llm.chat([
         { role: 'system', content: sys.join('\n\n') },
         { role: 'user', content: ask },
       ]);
@@ -266,17 +304,17 @@ export class WorkspacePanel {
     }
   }
 
-  // 한 직원의 단계 실행 — 산출물은 부서장 채팅창에 그 직원 이름표를 달고 스트리밍된다.
-  private async _runStage(managerIdx: number, agent: WsAgent, userContent: string): Promise<string> {
+  // 한 직원의 단계 실행 — 그 직원의 엔진으로 실행, 산출물은 부서장 채팅창에 직원 이름표를 달고 스트리밍.
+  private async _runStage(managerIdx: number, agent: WsAgent, userContent: string, llm: LLMProvider): Promise<string> {
     this._panel.webview.postMessage({ command: 'thinking', index: managerIdx, enabled: true });
-    const sys = this._systemFor(agent);
+    const sys = this._systemFor(agent, llm);
     const messages: ChatMessage[] = [];
     if (sys.length) messages.push({ role: 'system', content: sys.join('\n\n') });
     messages.push({ role: 'user', content: userContent });
     let full = '';
     let started = false;
     const header = `### ${agent.icon} ${agent.name}\n\n`;
-    await this._llm.chatStream(messages, (chunk) => {
+    await llm.chatStream(messages, (chunk) => {
       if (!started) {
         started = true;
         this._panel.webview.postMessage({ command: 'thinking', index: managerIdx, enabled: false });
@@ -298,7 +336,7 @@ export class WorkspacePanel {
       this._panel.webview.postMessage({ command: 'error', index: managerIdx, message: '⏳ 부서 프로젝트가 이미 진행 중입니다. 완료 후 다시 지시해주세요.' });
       return;
     }
-    if (!isCliEngine(this._engine) && !this._llm.getModel()) {
+    if (!isCliEngine(this._engineFor(managerIdx)) && !this._llmFor(managerIdx).getModel()) {
       this._panel.webview.postMessage({ command: 'error', index: managerIdx, message: '⚙️ 먼저 상단에서 AI 엔진(또는 모델)을 연결해주세요.' });
       return;
     }
@@ -308,7 +346,7 @@ export class WorkspacePanel {
     try {
       // 1) 부서장 작업 계획
       this._panel.webview.postMessage({ command: 'status', message: '🧠 부서장이 작업 계획을 세우는 중…', ok: true });
-      const plan = (await this._planDeptProject(mgr, goal))
+      const plan = (await this._planDeptProject(managerIdx, mgr, goal))
         || WorkspacePanel.DEFAULT_STAGES.filter(s => this._findAgentIdx(s.agent) >= 0);
       const planText = '### 🎯 부서장 작업 계획\n\n' + plan.map((s, i) => `${i + 1}. **${s.agent}** — ${s.task}`).join('\n');
       this._panel.webview.postMessage({ command: 'notice', index: managerIdx, text: planText });
@@ -323,7 +361,7 @@ export class WorkspacePanel {
         const agent = this._agents[idx];
         const prevBlock = outputs.map(o => `[${o.name} 산출물]\n${o.text}`).join('\n\n');
         const content = `[부서 프로젝트 지시]\n${goal}\n\n${prevBlock ? prevBlock + '\n\n' : ''}[너의 임무]\n${plan[i].task}\n\n${WorkspacePanel.HONESTY}`;
-        const out = await this._runStage(managerIdx, agent, content);
+        const out = await this._runStage(managerIdx, agent, content, this._llmFor(idx));
         outputs.push({ name: agent.name, text: out });
 
         // 자기개선 루프: QC 반려 → 직전 담당 재작업 → QC 재검수 (최대 2회)
@@ -334,7 +372,7 @@ export class WorkspacePanel {
           if (prodIdx >= 0) {
             const prod = this._agents[prodIdx];
             const fix = `[부서 프로젝트 지시]\n${goal}\n\n[QC 반려 — 수정 지시]\n${out}\n\n[너의 직전 산출물]\n${prev.text}\n\n[너의 임무]\nQC 수정 지시를 모두 반영해 산출물을 다시 제출하라.\n\n${WorkspacePanel.HONESTY}`;
-            const fixed = await this._runStage(managerIdx, prod, fix);
+            const fixed = await this._runStage(managerIdx, prod, fix, this._llmFor(prodIdx));
             outputs.push({ name: prod.name, text: fixed });
             plan.splice(i + 1, 0, { agent: agent.name, task: '재제출된 산출물을 재검수하라. 반드시 첫 줄에 "판정: 통과" 또는 "판정: 반려"를 쓰라.' });
           }
@@ -349,7 +387,7 @@ export class WorkspacePanel {
         name: '부서장 보고',
         systemPrompt: `${(mgr.systemPrompt || '').trim()}\n\n${this._deptHeadPrompt()}`.trim(),
       };
-      await this._runStage(managerIdx, finalAgent, finalAsk);
+      await this._runStage(managerIdx, finalAgent, finalAsk, this._llmFor(managerIdx));
       this._panel.webview.postMessage({ command: 'status', message: '✅ 부서 프로젝트 완료', ok: true });
     } catch (e) {
       this._panel.webview.postMessage({ command: 'streamEnd', index: managerIdx });
@@ -360,20 +398,28 @@ export class WorkspacePanel {
     }
   }
 
-  private async _refreshModels() {
+  private async _refreshModels(index = -1) {
+    const o = index >= 0 ? this._agentEngines[index] : undefined;
+    const engine = o?.engine || this._engine;
+    const llm = o ? this._llmFor(index) : this._llm;
     try {
-      const models = await this._llm.getModels();
+      const models = await llm.getModels();
       // CLI 엔진은 모델 선택 불필요 — getModels가 라벨 하나를 반환
-      if (models.length && !this._llm.getModel() && !isCliEngine(this._engine)) {
-        this._llm.setModel(models[0].name);
-        this._context.globalState.update('kingcle_model', models[0].name);
+      if (models.length && !llm.getModel() && !isCliEngine(engine)) {
+        llm.setModel(models[0].name);
+        if (o) {
+          o.model = models[0].name;
+          await this._context.globalState.update('kingcle_agent_engines', this._agentEngines);
+        } else {
+          this._context.globalState.update('kingcle_model', models[0].name);
+        }
       }
       this._panel.webview.postMessage({
-        command: 'models', engine: this._engine, isCli: isCliEngine(this._engine),
-        models, current: this._llm.getModel(),
+        command: 'models', engine, isCli: isCliEngine(engine),
+        models, current: llm.getModel(), index,
       });
     } catch {
-      this._panel.webview.postMessage({ command: 'models', engine: this._engine, isCli: isCliEngine(this._engine), models: [], current: '' });
+      this._panel.webview.postMessage({ command: 'models', engine, isCli: isCliEngine(engine), models: [], current: '', index });
     }
   }
 
@@ -389,8 +435,34 @@ export class WorkspacePanel {
     return out;
   }
 
+  // ── 직원별 LLM 프로바이더 ──
+  private _engineFor(index: number): EngineType {
+    return this._agentEngines[index]?.engine || this._engine;
+  }
+
+  private _llmFor(index: number): LLMProvider {
+    const o = this._agentEngines[index];
+    if (!o) return this._llm;
+    const key = `${o.engine}::${o.model}`;
+    let p = this._llmCache.get(key);
+    if (!p) {
+      p = new LLMProvider(o.engine, o.model, this._llm.getContextLength());
+      p.setAgentMode(
+        !!this._context.globalState.get('kingcle_agent_mode'),
+        (this._context.globalState.get('kingcle_workdir') as string) || '',
+      );
+      this._llmCache.set(key, p);
+    }
+    return p;
+  }
+
+  private _setAgentModeAll(on: boolean, dir: string) {
+    this._llm.setAgentMode(on, dir);
+    for (const p of this._llmCache.values()) p.setAgentMode(on, dir);
+  }
+
   // 직원 시스템 프롬프트 조립: 두뇌(브레인팩) + 온보딩 브리핑 + 실물 제작 모드 계약
-  private _systemFor(agent: WsAgent): string[] {
+  private _systemFor(agent: WsAgent, llm: LLMProvider): string[] {
     const sysParts: string[] = [];
     if (agent.systemPrompt && agent.systemPrompt.trim()) sysParts.push(agent.systemPrompt);
     // 온보딩 브리핑(회사 확정값) — 등록되어 있으면 전 직원 공통 주입
@@ -399,7 +471,7 @@ export class WorkspacePanel {
       sysParts.push(`<onboarding_brief>\n아래는 사용자가 등록한 온보딩 브리핑이다. 이 내용을 "온보딩 확정값"으로 사용한다.\n\n${onboarding}\n</onboarding_brief>`);
     }
     // 실물 제작 모드 — 작업 폴더 계약 주입 (AGENT_MODE_DESIGN.md §5)
-    if (this._llm.isAgentModeActive()) {
+    if (llm.isAgentModeActive()) {
       const dir = (this._context.globalState.get('kingcle_workdir') as string) || '';
       sysParts.push([
         '<agent_mode>',
@@ -418,18 +490,19 @@ export class WorkspacePanel {
     const agent = this._agents[index];
     if (!agent) return;
 
-    if (!isCliEngine(this._engine) && !this._llm.getModel()) {
+    const llm = this._llmFor(index);
+    if (!isCliEngine(this._engineFor(index)) && !llm.getModel()) {
       this._panel.webview.postMessage({ command: 'error', index, message: '⚙️ 먼저 상단에서 AI 엔진(또는 모델)을 연결해주세요.' });
       return;
     }
 
-    const sysParts = this._systemFor(agent);
+    const sysParts = this._systemFor(agent, llm);
     const messages: ChatMessage[] = [];
     if (sysParts.length) {
       messages.push({ role: 'system', content: sysParts.join('\n\n') });
     }
     this._histories[index].push({ role: 'user', content: text });
-    const budget = this._llm.getContextLength() * 2;
+    const budget = llm.getContextLength() * 2;
     messages.push(...this._trimHistory(this._histories[index], budget));
 
     this._panel.webview.postMessage({ command: 'thinking', index, enabled: true });
@@ -437,7 +510,7 @@ export class WorkspacePanel {
     let full = '';
     let started = false;
     try {
-      await this._llm.chatStream(messages, (chunk) => {
+      await llm.chatStream(messages, (chunk) => {
         if (!started) {
           started = true;
           this._panel.webview.postMessage({ command: 'thinking', index, enabled: false });
@@ -575,6 +648,8 @@ body{
 .a-name{font-size:17px; font-weight:800; margin-bottom:5px; letter-spacing:-.2px; color:var(--txt)}
 .a-role{font-size:12.5px; color:var(--muted); line-height:1.5; min-height:19px}
 .a-cta{display:inline-flex; align-items:center; gap:6px; margin-top:16px; font-size:12.5px; font-weight:800; color:var(--accent); transition:.28s}
+.a-eng{display:inline-flex; align-items:center; gap:5px; margin-top:10px; padding:4px 11px; border-radius:100px; font-size:11px; font-weight:700; color:var(--muted); background:var(--bg); border:1px solid var(--line)}
+.m-eng{display:inline-flex; align-items:center; gap:5px; margin-top:6px; padding:3px 10px; border-radius:100px; font-size:10.5px; font-weight:700; color:var(--muted); background:var(--bg); border:1px solid var(--line)}
 
 /* ══════════ 작업창 ══════════ */
 #workview{overflow:hidden}
@@ -801,7 +876,7 @@ function renderDashboard(){
     const d = document.createElement('div');
     d.className = 'manager-card';
     d.onclick = ()=>openAgent(mgr._idx);
-    d.innerHTML = '<div class="m-orb">'+faceHtml(mgr)+'</div><div class="m-txt"><div class="m-role">부서장 · '+esc(mgr.role)+'</div><div class="m-name">'+esc(mgr.name)+'</div></div><div class="m-cta">팀 조율 지시 →</div>';
+    d.innerHTML = '<div class="m-orb">'+faceHtml(mgr)+'</div><div class="m-txt"><div class="m-role">부서장 · '+esc(mgr.role)+'</div><div class="m-name">'+esc(mgr.name)+'</div><div class="m-eng">⚙️ '+engLabel(mgr.engine||engine)+'</div></div><div class="m-cta">팀 조율 지시 →</div>';
     mSlot.appendChild(d);
     document.getElementById('teamLabel').style.display = '';
   } else {
@@ -820,7 +895,7 @@ function renderDashboard(){
     c.style.animationDelay = (0.05*i + 0.35)+'s';
     c.onclick = ()=>openAgent(a._idx);
     var av = a.avatar ? '<img src="'+a.avatar+'" alt="">' : '<span class="a-emoji">'+a.icon+'</span>';
-    c.innerHTML = '<div class="a-avatar">'+av+'</div><div class="a-name">'+esc(a.name)+'</div><div class="a-role">'+esc(a.role)+'</div><div class="a-cta">지시하기 →</div>';
+    c.innerHTML = '<div class="a-avatar">'+av+'</div><div class="a-name">'+esc(a.name)+'</div><div class="a-role">'+esc(a.role)+'</div><div><span class="a-eng">⚙️ '+engLabel(a.engine||engine)+'</span></div><div class="a-cta">지시하기 →</div>';
     grid.appendChild(c);
   });
 }
@@ -843,18 +918,26 @@ function openAgent(idx){
   updateRelayPill();
   renderChat(idx);
   show('workview');
+  vscode.postMessage({command:'getModels', index:idx});
   setTimeout(()=>document.getElementById('input').focus(), 300);
 }
 
-// ── 엔진 pill ──
+// ── 엔진 pill — 지금 보고 있는 직원에게 엔진 매칭 (직원별 LLM) ──
+function agentEngine(idx){ const a=AGENTS.find(x=>x._idx===idx); return (a&&a.engine)||engine; }
 function renderEngPills(){
   const wrap = document.getElementById('engPills');
   wrap.innerHTML = '';
+  const cur = agentEngine(active);
   ENG.forEach(e=>{
     const b = document.createElement('div');
-    b.className = 'eng-pill'+(e.id===engine?' on':'');
+    b.className = 'eng-pill'+(e.id===cur?' on':'');
     b.textContent = e.label;
-    b.onclick = ()=>{ vscode.postMessage({command:'setEngine', engine:e.id}); };
+    b.title = '이 직원에게 '+e.label+' 엔진 매칭';
+    b.onclick = ()=>{
+      const a=AGENTS.find(x=>x._idx===active); if(a) a.engine=e.id;
+      renderEngPills(); renderDashboard();
+      vscode.postMessage({command:'setEngine', engine:e.id, index:active});
+    };
     wrap.appendChild(b);
   });
 }
@@ -904,8 +987,8 @@ function updateRelayPill(){
   p.classList.toggle('off', !relayOn);
   p.textContent = relayOn ? '🏢 부서 릴레이 ON' : '👤 단독 대화';
 }
-function pickModel(m){ vscode.postMessage({command:'setModel', model:m}); }
-function testConn(){ vscode.postMessage({command:'testConnection'}); }
+function pickModel(m){ vscode.postMessage({command:'setModel', model:m, index:active}); }
+function testConn(){ vscode.postMessage({command:'testConnection', index:active}); }
 function setOb(){ vscode.postMessage({command:'setOnboarding'}); }
 function setAgent(){ vscode.postMessage({command:'setAgentMode'}); }
 function updateAgent(on, dir){
@@ -933,7 +1016,7 @@ window.addEventListener('message', e=>{
   switch(m.command){
     case 'boot':{
       engine = m.engine;
-      AGENTS = m.agents.map((a,i)=>({...a, _idx:i, isManager:false}));
+      AGENTS = m.agents.map((a,i)=>({...a, _idx:i, engine:(m.engines&&m.engines[i])||m.engine, isManager:false}));
       if(m.hasManager){ AGENTS.forEach(a=>{ if(/manager/i.test(a.name)||a.role.includes('총괄')||a.role.includes('부서장')) a.isManager=true; }); }
       hasManager = m.hasManager;
       if(typeof m.managerIdx==='number' && m.managerIdx>=0 && AGENTS[m.managerIdx]){ AGENTS[m.managerIdx].isManager=true; hasManager=true; }
@@ -947,7 +1030,11 @@ window.addEventListener('message', e=>{
       break;
     }
     case 'models':{
-      engine = m.engine; isCli = m.isCli;
+      if(typeof m.index==='number' && m.index>=0){
+        const a=AGENTS.find(x=>x._idx===m.index);
+        if(a && a.engine!==m.engine){ a.engine=m.engine; renderDashboard(); }
+        if(m.index!==active){ break; }
+      } else { engine = m.engine; isCli = m.isCli; }
       renderEngPills();
       const sel = document.getElementById('modelSel');
       if(m.isCli || !m.models.length){ sel.style.display='none'; }
@@ -1015,7 +1102,7 @@ window.addEventListener('message', e=>{
 });
 
 function updateEngineChip(){
-  document.getElementById('engineLabel').textContent = engLabel(engine)+ (isCli?' 연결됨':'');
+  document.getElementById('engineLabel').textContent = '기본 엔진 · '+engLabel(engine);
 }
 
 vscode.postMessage({command:'getModels'});
