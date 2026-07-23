@@ -401,6 +401,23 @@ body{
 .msg.me .m-ic{background:linear-gradient(150deg,var(--accent),var(--accent2)); color:#fff; font-weight:800; border:none}
 .msg.me .bubble{background:linear-gradient(150deg,var(--accent),var(--accent2)); color:#fff; border:none; border-top-right-radius:5px; box-shadow:0 10px 24px -12px var(--glow)}
 .bubble b{font-weight:700} .msg.ai .bubble b{color:#0e0f1c} .bubble .cur{display:inline-block; width:8px; height:16px; background:currentColor; vertical-align:text-bottom; margin-left:2px; border-radius:2px; animation:blink 1s steps(2) infinite; opacity:.6}
+
+/* ── 직원 답변 마크다운 ── */
+.msg.ai .bubble p{margin:3px 0}
+.msg.ai .bubble h1,.msg.ai .bubble h2,.msg.ai .bubble h3,.msg.ai .bubble h4{margin:13px 0 5px; font-weight:800; line-height:1.4; color:#0e0f1c}
+.msg.ai .bubble h1{font-size:17.5px} .msg.ai .bubble h2{font-size:16px} .msg.ai .bubble h3{font-size:15px} .msg.ai .bubble h4{font-size:14.5px}
+.msg.ai .bubble h1:first-child,.msg.ai .bubble h2:first-child,.msg.ai .bubble h3:first-child,.msg.ai .bubble h4:first-child{margin-top:2px}
+.msg.ai .bubble ul,.msg.ai .bubble ol{margin:5px 0; padding-left:22px}
+.msg.ai .bubble li{margin:3px 0}
+.msg.ai .bubble code{font-family:Consolas,'D2Coding',monospace; font-size:13px; background:#eef1f8; border:1px solid var(--line); border-radius:5px; padding:1px 5px}
+.msg.ai .bubble pre{background:#f4f6fb; border:1px solid var(--line); border-radius:10px; padding:11px 13px; margin:7px 0; overflow-x:auto}
+.msg.ai .bubble pre code{background:none; border:none; padding:0; font-size:12.5px; line-height:1.6}
+.msg.ai .bubble blockquote{border-left:3px solid var(--accent); margin:6px 0; padding:2px 12px; color:var(--muted)}
+.msg.ai .bubble hr{border:none; border-top:1px solid var(--line); margin:11px 0}
+.tblw{overflow-x:auto; margin:7px 0}
+.tblw table{border-collapse:collapse; font-size:13px}
+.tblw th,.tblw td{border:1px solid var(--line); padding:6px 10px; text-align:left; vertical-align:top}
+.tblw th{background:rgba(28,32,64,.045); font-weight:700; white-space:nowrap}
 .typing{display:flex; gap:5px; padding:5px 2px} .typing span{width:7px; height:7px; border-radius:50%; background:var(--muted2); animation:bounce 1.3s infinite}
 .typing span:nth-child(2){animation-delay:.18s} .typing span:nth-child(3){animation-delay:.36s}
 
@@ -499,6 +516,53 @@ function engLabel(id){ const e = ENG.find(x=>x.id===id); return e?e.label:id; }
 
 function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function fmt(s){ return esc(s).replace(/\\*\\*(.+?)\\*\\*/g,'<b>$1</b>').replace(/\\n/g,'<br>'); }
+// ── 마크다운 렌더러(직원 답변용) — 헤딩·표·리스트·코드블록·인용·구분선 ──
+function mdInline(s){
+  return esc(s)
+    .replace(/\`([^\`]+)\`/g,'<code>$1</code>')
+    .replace(/\\*\\*(.+?)\\*\\*/g,'<b>$1</b>')
+    .replace(/(^|[^*])\\*([^*]+)\\*/g,'$1<i>$2</i>');
+}
+function md(src){
+  const lines = src.replace(/\\r/g,'').split('\\n');
+  const out = [];
+  let i = 0, list = null;
+  const closeList = ()=>{ if(list){ out.push('</'+list+'>'); list=null; } };
+  const openList = t=>{ if(list!==t){ closeList(); out.push('<'+t+'>'); list=t; } };
+  const rowCells = r=>r.replace(/^\\s*\\|/,'').replace(/\\|\\s*$/,'').split('|').map(c=>mdInline(c.trim()));
+  while(i < lines.length){
+    const L = lines[i];
+    if(/^\\s*\`\`\`/.test(L)){
+      closeList();
+      const buf = []; i++;
+      while(i < lines.length && !/^\\s*\`\`\`/.test(lines[i])){ buf.push(lines[i]); i++; }
+      i++;
+      out.push('<pre><code>'+esc(buf.join('\\n'))+'</code></pre>');
+      continue;
+    }
+    if(/^\\s*\\|/.test(L) && i+1 < lines.length && /^\\s*\\|?[\\s:|-]+\\|[\\s:|-]*$/.test(lines[i+1])){
+      closeList();
+      const head = rowCells(L); i += 2;
+      let t = '<div class="tblw"><table><thead><tr>'+head.map(c=>'<th>'+c+'</th>').join('')+'</tr></thead><tbody>';
+      while(i < lines.length && /^\\s*\\|/.test(lines[i])){
+        t += '<tr>'+rowCells(lines[i]).map(c=>'<td>'+c+'</td>').join('')+'</tr>'; i++;
+      }
+      out.push(t+'</tbody></table></div>');
+      continue;
+    }
+    let m;
+    if((m = L.match(/^\\s*(#{1,4})\\s+(.*)/))){ closeList(); const h=m[1].length; out.push('<h'+h+'>'+mdInline(m[2])+'</h'+h+'>'); }
+    else if(/^\\s*([-*_])\\1{2,}\\s*$/.test(L)){ closeList(); out.push('<hr>'); }
+    else if((m = L.match(/^\\s*>\\s?(.*)/))){ closeList(); out.push('<blockquote>'+mdInline(m[1])+'</blockquote>'); }
+    else if((m = L.match(/^\\s*[-*•]\\s+(.*)/))){ openList('ul'); out.push('<li>'+mdInline(m[1])+'</li>'); }
+    else if((m = L.match(/^\\s*\\d+[.)]\\s+(.*)/))){ openList('ol'); out.push('<li>'+mdInline(m[1])+'</li>'); }
+    else if(!L.trim()){ closeList(); }
+    else { closeList(); out.push('<p>'+mdInline(L)+'</p>'); }
+    i++;
+  }
+  closeList();
+  return out.join('');
+}
 // 직원 얼굴: 캐릭터 이미지(avatar)가 있으면 사진, 없으면 이모지 폴백
 function faceHtml(a){ return a && a.avatar ? '<img src="'+a.avatar+'" alt="">' : (a ? a.icon : '🤖'); }
 
@@ -593,7 +657,7 @@ function renderChat(idx){
 function makeMsg(role, content, face){
   const d = document.createElement('div');
   d.className = 'msg '+(role==='me'?'me':'ai');
-  d.innerHTML = '<div class="m-ic">'+(role==='me'?'나':face)+'</div><div class="bubble">'+fmt(content)+'</div>';
+  d.innerHTML = '<div class="m-ic">'+(role==='me'?'나':face)+'</div><div class="bubble">'+(role==='me'?fmt(content):md(content))+'</div>';
   return d;
 }
 function scrollDown(){ const c=document.getElementById('chat'); c.scrollTop=c.scrollHeight; }
@@ -677,11 +741,11 @@ window.addEventListener('message', e=>{
     }
     case 'streamChunk':{
       curRaw += m.text;
-      if(curBubble){ curBubble.innerHTML = fmt(curRaw)+'<span class="cur"></span>'; scrollDown(); }
+      if(curBubble){ curBubble.innerHTML = md(curRaw)+'<span class="cur"></span>'; scrollDown(); }
       break;
     }
     case 'streamEnd':{
-      if(curBubble){ curBubble.innerHTML = fmt(curRaw); }
+      if(curBubble){ curBubble.innerHTML = md(curRaw); }
       if(curRaw){ (CHATS[m.index]=CHATS[m.index]||[]).push({role:'ai', content:curRaw}); }
       curBubble=null; curRaw=''; streaming=false; document.getElementById('sendBtn').disabled=false;
       break;
