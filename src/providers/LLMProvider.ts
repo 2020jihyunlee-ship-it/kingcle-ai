@@ -1,4 +1,4 @@
-import { isCliEngine, parseCli, runCli, detectCli, CLI_DEFAULTS, CLI_LABEL, type CliEngine } from './CliProvider';
+import { isCliEngine, parseCli, runCli, detectCli, CLI_DEFAULTS, CLI_LABEL, AGENT_FLAGS, type CliEngine } from './CliProvider';
 
 export type EngineType = 'ollama' | 'lmstudio' | CliEngine;
 
@@ -17,6 +17,9 @@ export class LLMProvider {
   private baseUrl: string;
   private model: string;
   private contextLength: number;
+  // 실물 제작 모드(에이전트 모드) — CLI 엔진 전용. AGENT_MODE_DESIGN.md 참고.
+  private agentMode = false;
+  private workdir = '';
 
   constructor(engine: EngineType = 'ollama', model: string = '', contextLength: number = 2048) {
     this.engine = engine;
@@ -44,6 +47,26 @@ export class LLMProvider {
 
   setContextLength(length: number) {
     this.contextLength = length;
+  }
+
+  setAgentMode(enabled: boolean, workdir: string) {
+    this.agentMode = enabled;
+    this.workdir = workdir;
+  }
+
+  /** 실물 제작 모드가 실제로 발동 가능한 상태인가 (CLI 엔진 + 작업 폴더). */
+  isAgentModeActive(): boolean {
+    return this.agentMode && !!this.workdir && isCliEngine(this.engine);
+  }
+
+  // CLI 실행 스펙 — 에이전트 모드면 자율 실행 플래그·작업 폴더·연장 타임아웃 적용
+  private cliRunSetup(engine: CliEngine) {
+    const spec = parseCli(this.cliCmdline(engine));
+    if (this.isAgentModeActive()) {
+      spec.args.push(...AGENT_FLAGS[engine]);
+      return { spec, cwd: this.workdir, timeoutMs: 600000 };
+    }
+    return { spec, cwd: undefined, timeoutMs: undefined };
   }
 
   // BYO-CLI 명령(설정 override, 없으면 기본값). 설정은 machine 스코프 권장.
@@ -99,7 +122,8 @@ export class LLMProvider {
 
   async chat(messages: ChatMessage[]): Promise<string> {
     if (isCliEngine(this.engine)) {
-      return runCli(parseCli(this.cliCmdline(this.engine)), this.messagesToPrompt(messages));
+      const { spec, cwd, timeoutMs } = this.cliRunSetup(this.engine);
+      return runCli(spec, this.messagesToPrompt(messages), { cwd, timeoutMs });
     }
     if (!this.model) throw new Error('모델을 먼저 선택해주세요');
 
@@ -160,7 +184,8 @@ export class LLMProvider {
 
   async chatStream(messages: ChatMessage[], onChunk: (text: string) => void): Promise<void> {
     if (isCliEngine(this.engine)) {
-      await runCli(parseCli(this.cliCmdline(this.engine)), this.messagesToPrompt(messages), { onChunk });
+      const { spec, cwd, timeoutMs } = this.cliRunSetup(this.engine);
+      await runCli(spec, this.messagesToPrompt(messages), { onChunk, cwd, timeoutMs });
       return;
     }
     if (!this.model) throw new Error('모델을 먼저 선택해주세요');

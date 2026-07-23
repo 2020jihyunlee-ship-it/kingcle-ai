@@ -66,6 +66,10 @@ export class WorkspacePanel {
     const savedCtx = (context.globalState.get('kingcle_contextLength') as number) || 4096;
     this._engine = savedEngine;
     this._llm = new LLMProvider(savedEngine, savedModel, savedCtx);
+    this._llm.setAgentMode(
+      !!context.globalState.get('kingcle_agent_mode'),
+      (context.globalState.get('kingcle_workdir') as string) || '',
+    );
 
     this._panel.webview.html = this._getHtml();
     this._panel.onDidDispose(() => this.dispose(), null, this._disposables);
@@ -103,6 +107,8 @@ export class WorkspacePanel {
       engine: this._engine,
       model: this._llm.getModel(),
       onboarding: !!((this._context.globalState.get('kingcle_onboarding') as string) || '').trim(),
+      agentMode: this._llm.isAgentModeActive(),
+      workdir: (this._context.globalState.get('kingcle_workdir') as string) || '',
     });
     this._refreshModels();
   }
@@ -123,6 +129,7 @@ export class WorkspacePanel {
         break;
       case 'getModels': await this._refreshModels(); break;
       case 'setOnboarding': await this._handleSetOnboarding(); break;
+      case 'setAgentMode': await this._handleToggleAgentMode(); break;
       case 'testConnection': {
         const ok = await this._llm.testConnection();
         this._panel.webview.postMessage({ command: 'status', message: ok ? '✅ 엔진 연결 정상' : '⚠️ 엔진에 연결할 수 없습니다', ok });
@@ -166,6 +173,40 @@ export class WorkspacePanel {
     } catch {
       vscode.window.showErrorMessage('파일을 읽지 못했습니다.');
     }
+  }
+
+  // 실물 제작 모드 토글 — 작업 폴더(cwd) + CLI 자율 실행 플래그. AGENT_MODE_DESIGN.md 참고.
+  private async _handleToggleAgentMode() {
+    if (!isCliEngine(this._engine)) {
+      vscode.window.showWarningMessage('실물 제작 모드는 CLI 엔진(클로드·코덱스·제미나이)에서만 사용할 수 있습니다.');
+      return;
+    }
+    const on = !!this._context.globalState.get('kingcle_agent_mode');
+    if (on) {
+      const pick = await vscode.window.showQuickPick(
+        ['📂 작업 폴더 변경', '🛑 실물 제작 모드 끄기'],
+        { title: '실물 제작 모드 (현재 켜짐)' },
+      );
+      if (!pick) return;
+      if (pick.startsWith('🛑')) {
+        await this._context.globalState.update('kingcle_agent_mode', false);
+        this._llm.setAgentMode(false, (this._context.globalState.get('kingcle_workdir') as string) || '');
+        this._panel.webview.postMessage({ command: 'agentModeState', on: false, dir: '' });
+        vscode.window.showInformationMessage('실물 제작 모드를 껐습니다.');
+        return;
+      }
+    }
+    const folders = await vscode.window.showOpenDialog({
+      canSelectFiles: false, canSelectFolders: true, canSelectMany: false,
+      title: '작업 폴더 선택 — 직원이 이 폴더 안에서 파일을 만들고 편집합니다',
+    });
+    if (!folders || folders.length === 0) return;
+    const dir = folders[0].fsPath;
+    await this._context.globalState.update('kingcle_agent_mode', true);
+    await this._context.globalState.update('kingcle_workdir', dir);
+    this._llm.setAgentMode(true, dir);
+    this._panel.webview.postMessage({ command: 'agentModeState', on: true, dir });
+    vscode.window.showInformationMessage(`🛠️ 실물 제작 모드 ON — 작업 폴더: ${dir}`);
   }
 
   private async _refreshModels() {
@@ -212,6 +253,19 @@ export class WorkspacePanel {
     const onboarding = (this._context.globalState.get('kingcle_onboarding') as string) || '';
     if (onboarding.trim()) {
       sysParts.push(`<onboarding_brief>\n아래는 사용자가 등록한 온보딩 브리핑이다. 이 내용을 "온보딩 확정값"으로 사용한다.\n\n${onboarding}\n</onboarding_brief>`);
+    }
+    // 실물 제작 모드 — 작업 폴더 계약 주입 (AGENT_MODE_DESIGN.md §5)
+    if (this._llm.isAgentModeActive()) {
+      const dir = (this._context.globalState.get('kingcle_workdir') as string) || '';
+      sysParts.push([
+        '<agent_mode>',
+        `실물 제작 모드가 켜져 있다. 작업 폴더: ${dir}`,
+        '- 산출물(카드뉴스 HTML/SVG, 자막 SRT, 편집 스크립트, 결과 영상 등)은 작업 폴더 안에 파일로 저장하고, 응답에는 파일 경로와 결과 요약을 보고한다.',
+        '- 영상 편집은 ffmpeg를 사용한다. 미설치라면 설치 방법을 먼저 안내한다.',
+        '- 원본 파일은 절대 수정·삭제하지 않는다 — 항상 새 파일로 출력한다.',
+        '- 작업 폴더 밖의 파일은 읽지도 쓰지도 않는다.',
+        '</agent_mode>',
+      ].join('\n'));
     }
     const messages: ChatMessage[] = [];
     if (sysParts.length) {
@@ -482,6 +536,7 @@ body{
     <div class="wh-right">
       <div class="eng-pills" id="engPills" style="display:flex; gap:6px"></div>
       <select class="model-sel" id="modelSel" style="display:none" onchange="pickModel(this.value)"></select>
+      <div class="icon-btn" id="agentBtn" title="실물 제작 모드 — 직원이 작업 폴더에서 실제 파일을 만듭니다" onclick="setAgent()">🛠️</div>
       <div class="icon-btn" id="obBtn" title="온보딩 브리핑 등록·관리" onclick="setOb()">📋</div>
       <div class="icon-btn" title="연결 확인" onclick="testConn()">🔗</div>
       <div class="icon-btn" title="대화 초기화" onclick="clearChat()">🗑️</div>
@@ -679,6 +734,11 @@ function send(){
 function pickModel(m){ vscode.postMessage({command:'setModel', model:m}); }
 function testConn(){ vscode.postMessage({command:'testConnection'}); }
 function setOb(){ vscode.postMessage({command:'setOnboarding'}); }
+function setAgent(){ vscode.postMessage({command:'setAgentMode'}); }
+function updateAgent(on, dir){
+  const b=document.getElementById('agentBtn');
+  if(b){ b.classList.toggle('on', !!on); b.title = on ? ('🛠️ 실물 제작 모드 ON — 작업 폴더: '+dir) : '실물 제작 모드 — 직원이 작업 폴더에서 실제 파일을 만듭니다'; }
+}
 function updateOb(on){
   const chip=document.getElementById('obChip'), btn=document.getElementById('obBtn'), label=document.getElementById('obLabel');
   if(label) label.textContent = on ? '온보딩 적용 중' : '온보딩 등록';
@@ -705,6 +765,7 @@ window.addEventListener('message', e=>{
       hasManager = m.hasManager;
       updateEngineChip();
       updateOb(!!m.onboarding);
+      updateAgent(!!m.agentMode, m.workdir||'');
       renderDashboard();
       // 자동 스케일: 직원 1명이면 대시보드 건너뛰고 바로 작업창
       if(AGENTS.length===1){ openAgent(AGENTS[0]._idx); }
@@ -764,6 +825,7 @@ window.addEventListener('message', e=>{
       break;
     }
     case 'onboardingState': updateOb(!!m.on); break;
+    case 'agentModeState': updateAgent(!!m.on, m.dir||''); break;
     case 'historyCleared': break;
   }
 });

@@ -17,6 +17,13 @@ export const CLI_DEFAULTS: Record<CliEngine, string> = {
   gemini: 'gemini -p',
 };
 
+// 실물 제작 모드(에이전트 모드) — 도구(파일·명령) 자율 실행 플래그. AGENT_MODE_DESIGN.md §4.
+export const AGENT_FLAGS: Record<CliEngine, string[]> = {
+  claude: ['--dangerously-skip-permissions'],
+  codex: ['--full-auto'],
+  gemini: ['--yolo'],
+};
+
 export interface CliSpec {
   command: string;
   args: string[];
@@ -103,7 +110,7 @@ export function detectCli(spec: CliSpec, timeoutMs = 8000): Promise<{ installed:
 export function runCli(
   spec: CliSpec,
   prompt: string,
-  opts?: { onChunk?: (t: string) => void; timeoutMs?: number },
+  opts?: { onChunk?: (t: string) => void; timeoutMs?: number; cwd?: string },
 ): Promise<string> {
   const timeoutMs = opts?.timeoutMs ?? 180000;
   return new Promise((resolve, reject) => {
@@ -117,7 +124,7 @@ export function runCli(
     let settled = false;
     let p;
     try {
-      p = spawn(spec.command, spec.args, { shell: true });
+      p = spawn(spec.command, spec.args, { shell: true, cwd: opts?.cwd });
     } catch (e) {
       return reject(new Error(`CLI 실행 실패: ${(e as Error).message} — 설치/PATH를 확인하세요`));
     }

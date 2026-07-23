@@ -88,6 +88,10 @@
 - **제품 원칙(주인님 확정)**: 사이드바 킹클 AI는 "통로", 무대는 워크스페이스. **제품 UI에 사용법·온보딩 안내를 넣지 않는다** — 사용법·템플릿은 코칭/강의 시간에 교재로 전달.
 - ✅ 마케팅 트랙 코드 검증 시 기존 DIY 4단계 투어(Ollama/LM Studio·브레인팩 문구 — 낡고 트랙 불일치) 대신 `showDeptWelcome()` 표시: "마케팅부 활성화 + 워크스페이스 열기" 단일 카드(클릭→openWorkspace). 다른 트랙 투어는 유지.
 - ✅ **교재 폴더 `코칭자료/` 신설**: README(강사용 커리큘럼 4차시) + 01 퀵스타트(엔진 준비→코드 입장) + 02 활용법(구 GUIDE_마케팅부_활용법.md 이동) + 03 온보딩 빈 템플릿(배포용) + 04 작성예시 킹클코치(구 테스트 파일 이동).
+
+## 5.8 실물 제작 모드(에이전트 모드) v2.0 (2026-07-24)
+- **별도 설계 SOT: `AGENT_MODE_DESIGN.md`** — 비전(촬영본만 넣으면 편집까지, 카드뉴스 기본), 엔진별 플래그, 보안 경계, 로드맵 v2.0~v2.2.
+- ✅ **v2.0 구현 완료**: 작업창 🛠️ 토글 + 작업 폴더 선택(globalState `kingcle_agent_mode`/`kingcle_workdir`) → CLI 엔진에 자율 실행 플래그(claude `--dangerously-skip-permissions` / codex `--full-auto` / gemini `--yolo`) + `cwd=작업 폴더` + 타임아웃 600초 + 시스템 프롬프트 `<agent_mode>` 계약(파일 저장·경로 보고·원본 보존·폴더 밖 금지·ffmpeg) 주입. CLI 엔진 전용(Ollama/LM Studio는 안내 후 거절). tsc+웹뷰 구문 검증 통과. E2E(카드뉴스 파일 생성) 미실시 — 주인님 실사용 확인 대기.
 - ✅ **AGM 관리자 코드 생성 수정(로컬)**: track에 marketing 옵션 추가, type=brain일 때 track 강제 삭제 버그 수정(brain+marketing 발급 가능), custom_code 4자리 제한→40자(고엔트로피 키 허용). admin/page.tsx — prod 반영은 배포 게이트와 함께.
 - 랜딩페이지 로컬 수정: "비밀코드 사용 기간: ~5/31까지" 문구 삭제(재배포 대기).
 
