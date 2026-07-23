@@ -259,10 +259,10 @@ export class WorkspacePanel {
     { agent: '전략기획', task: '이 프로젝트의 실행 기획서를 작성하라: 채널·소재·후크·필요 산출물 목록·작업 순서.' },
     { agent: '카피라이터', task: '기획서에 맞춰 필요한 문안(제목·캡션·본문·해시태그·CTA)을 작성하라.' },
     { agent: '콘텐츠 제작', task: '기획서와 문안으로 콘텐츠를 제작하라. 실물 제작 모드가 켜져 있으면 작업 폴더에 파일로 저장하고 경로를 보고하라.' },
-    { agent: 'QC 게이트', task: '위 산출물 전체를 검수하라. 반드시 첫 줄에 "판정: 통과" 또는 "판정: 반려"를 쓰고, 반려면 구체적 수정 지시를 제시하라.' },
+    { agent: 'QC 게이트', task: '위 산출물 전체를 검수하라. 기준은 "이대로 발행해도 부끄럽지 않은 콘텐츠 품질"이다 — 어중간하면 반려하라. 반드시 첫 줄에 "판정: 통과" 또는 "판정: 반려"를 쓰고, 반려면 구체적 수정 지시를 제시하라.' },
     { agent: '발행 관리자', task: 'QC 결과를 반영해 발행 체크리스트·고정댓글·후속 계획을 준비하라.' },
   ];
-  private static readonly HONESTY = '정직 원칙: 실측·확정 정보가 없으면 지어내지 말고 [추정]으로 표기하라.';
+  private static readonly PRINCIPLES = '작업 원칙: ① 품질 절대우선 — 콘텐츠 품질이 가장 중요하다. 네가 낼 수 있는 최고 품질로 만들어라. 속도·분량 채우기·편의를 위해 품질을 깎지 않으며, 미달이면 다시 만든다. ② 정직 원칙 — 실측·확정 정보가 없으면 지어내지 말고 [추정]으로 표기하라.';
 
   private _deptHeadPrompt(): string {
     const roster = this._agents.map(a => `${a.name}(${a.role})`).join(', ');
@@ -270,7 +270,7 @@ export class WorkspacePanel {
       '<dept_head>',
       '너는 킹클 마케팅부의 부서장(전략기획 겸직)이다. 사용자의 지시를 부서 프로젝트로 지휘한다.',
       `부서원: ${roster}`,
-      '원칙: ① 필요한 직원만 투입 ② 발행물이 있으면 QC 게이트를 발행 관리자보다 먼저 ③ 실측 수치 분석은 분석가에게 ④ 정직 원칙 — 실측 없는 값은 [추정] 표기, 지어내지 않는다 ⑤ 사용자 확인 지점(캘린더 승인·발행 최종 검수)은 최종 보고에 명시한다.',
+      '원칙: ① 품질 절대우선 — 결과물의 품질이 가장 중요하다. 속도·토큰·편의는 품질을 깎는 이유가 될 수 없고, 품질 미달이면 QC 재작업을 주저하지 않는다 ② 필요한 직원만 투입 ③ 발행물이 있으면 QC 게이트를 발행 관리자보다 먼저 ④ 실측 수치 분석은 분석가에게 ⑤ 정직 원칙 — 실측 없는 값은 [추정] 표기, 지어내지 않는다 ⑥ 사용자 확인 지점(캘린더 승인·발행 최종 검수)은 최종 보고에 명시한다.',
       '</dept_head>',
     ].join('\n');
   }
@@ -360,7 +360,7 @@ export class WorkspacePanel {
         if (idx < 0) continue;
         const agent = this._agents[idx];
         const prevBlock = outputs.map(o => `[${o.name} 산출물]\n${o.text}`).join('\n\n');
-        const content = `[부서 프로젝트 지시]\n${goal}\n\n${prevBlock ? prevBlock + '\n\n' : ''}[너의 임무]\n${plan[i].task}\n\n${WorkspacePanel.HONESTY}`;
+        const content = `[부서 프로젝트 지시]\n${goal}\n\n${prevBlock ? prevBlock + '\n\n' : ''}[너의 임무]\n${plan[i].task}\n\n${WorkspacePanel.PRINCIPLES}`;
         const out = await this._runStage(managerIdx, agent, content, this._llmFor(idx));
         outputs.push({ name: agent.name, text: out });
 
@@ -371,7 +371,7 @@ export class WorkspacePanel {
           const prodIdx = this._findAgentIdx(prev.name);
           if (prodIdx >= 0) {
             const prod = this._agents[prodIdx];
-            const fix = `[부서 프로젝트 지시]\n${goal}\n\n[QC 반려 — 수정 지시]\n${out}\n\n[너의 직전 산출물]\n${prev.text}\n\n[너의 임무]\nQC 수정 지시를 모두 반영해 산출물을 다시 제출하라.\n\n${WorkspacePanel.HONESTY}`;
+            const fix = `[부서 프로젝트 지시]\n${goal}\n\n[QC 반려 — 수정 지시]\n${out}\n\n[너의 직전 산출물]\n${prev.text}\n\n[너의 임무]\nQC 수정 지시를 모두 반영해 산출물을 다시 제출하라.\n\n${WorkspacePanel.PRINCIPLES}`;
             const fixed = await this._runStage(managerIdx, prod, fix, this._llmFor(prodIdx));
             outputs.push({ name: prod.name, text: fixed });
             plan.splice(i + 1, 0, { agent: agent.name, task: '재제출된 산출물을 재검수하라. 반드시 첫 줄에 "판정: 통과" 또는 "판정: 반려"를 쓰라.' });
@@ -381,7 +381,7 @@ export class WorkspacePanel {
 
       // 3) 부서장 종합 보고 (+ 원장 갱신 = 부서의 자기개선 순환)
       const allOut = outputs.map(o => `[${o.name} 산출물]\n${o.text}`).join('\n\n');
-      const finalAsk = `[부서 프로젝트 지시]\n${goal}\n\n${allOut}\n\n[너의 임무]\n부서장으로서 최종 결과 보고서를 작성하라: ① 핵심 산출물 요약 ② 사용자 확인 필요 지점(캘린더 승인·발행 최종 검수) ③ 다음 단계 제안 ④ 원장에 기록할 것이 있으면 [원장 갱신] 블록(히트/실측/실수)으로 정리.\n\n${WorkspacePanel.HONESTY}`;
+      const finalAsk = `[부서 프로젝트 지시]\n${goal}\n\n${allOut}\n\n[너의 임무]\n부서장으로서 최종 결과 보고서를 작성하라: ① 핵심 산출물 요약 ② 사용자 확인 필요 지점(캘린더 승인·발행 최종 검수) ③ 다음 단계 제안 ④ 원장에 기록할 것이 있으면 [원장 갱신] 블록(히트/실측/실수)으로 정리.\n\n${WorkspacePanel.PRINCIPLES}`;
       const finalAgent: WsAgent = {
         ...mgr,
         name: '부서장 보고',
