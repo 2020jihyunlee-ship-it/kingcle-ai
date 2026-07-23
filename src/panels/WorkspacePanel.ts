@@ -102,6 +102,7 @@ export class WorkspacePanel {
       hasManager,
       engine: this._engine,
       model: this._llm.getModel(),
+      onboarding: !!((this._context.globalState.get('kingcle_onboarding') as string) || '').trim(),
     });
     this._refreshModels();
   }
@@ -121,6 +122,7 @@ export class WorkspacePanel {
         this._context.globalState.update('kingcle_model', msg.model);
         break;
       case 'getModels': await this._refreshModels(); break;
+      case 'setOnboarding': await this._handleSetOnboarding(); break;
       case 'testConnection': {
         const ok = await this._llm.testConnection();
         this._panel.webview.postMessage({ command: 'status', message: ok ? '✅ 엔진 연결 정상' : '⚠️ 엔진에 연결할 수 없습니다', ok });
@@ -130,6 +132,39 @@ export class WorkspacePanel {
         this._histories[msg.index as number] = [];
         this._panel.webview.postMessage({ command: 'historyCleared', index: msg.index });
         break;
+    }
+  }
+
+  // 온보딩 브리핑 등록·해제 — .md 파일 1개를 회사 확정값으로 전 직원에게 자동 주입
+  private async _handleSetOnboarding() {
+    const current = (this._context.globalState.get('kingcle_onboarding') as string) || '';
+    if (current.trim()) {
+      const pick = await vscode.window.showQuickPick(
+        ['📂 다른 파일로 교체', '🗑️ 온보딩 해제'],
+        { title: '온보딩 브리핑 (현재 적용 중)' },
+      );
+      if (!pick) return;
+      if (pick.startsWith('🗑️')) {
+        await this._context.globalState.update('kingcle_onboarding', '');
+        this._panel.webview.postMessage({ command: 'onboardingState', on: false });
+        vscode.window.showInformationMessage('온보딩 브리핑이 해제되었습니다.');
+        return;
+      }
+    }
+    const files = await vscode.window.showOpenDialog({
+      canSelectFiles: true, canSelectFolders: false, canSelectMany: false,
+      filters: { 'Markdown/텍스트': ['md', 'txt'] },
+      title: '온보딩 브리핑 파일 선택 (예: 내회사_온보딩.md)',
+    });
+    if (!files || files.length === 0) return;
+    try {
+      const content = fs.readFileSync(files[0].fsPath, 'utf8');
+      if (!content.trim()) { vscode.window.showWarningMessage('파일이 비어 있습니다.'); return; }
+      await this._context.globalState.update('kingcle_onboarding', content);
+      this._panel.webview.postMessage({ command: 'onboardingState', on: true });
+      vscode.window.showInformationMessage('✅ 온보딩 브리핑 등록 완료 — 이제 모든 직원에게 자동 적용됩니다.');
+    } catch {
+      vscode.window.showErrorMessage('파일을 읽지 못했습니다.');
     }
   }
 
@@ -171,9 +206,16 @@ export class WorkspacePanel {
       return;
     }
 
+    const sysParts: string[] = [];
+    if (agent.systemPrompt && agent.systemPrompt.trim()) sysParts.push(agent.systemPrompt);
+    // 온보딩 브리핑(회사 확정값) — 등록되어 있으면 전 직원 공통 주입
+    const onboarding = (this._context.globalState.get('kingcle_onboarding') as string) || '';
+    if (onboarding.trim()) {
+      sysParts.push(`<onboarding_brief>\n아래는 사용자가 등록한 온보딩 브리핑이다. 이 내용을 "온보딩 확정값"으로 사용한다.\n\n${onboarding}\n</onboarding_brief>`);
+    }
     const messages: ChatMessage[] = [];
-    if (agent.systemPrompt && agent.systemPrompt.trim()) {
-      messages.push({ role: 'system', content: agent.systemPrompt });
+    if (sysParts.length) {
+      messages.push({ role: 'system', content: sysParts.join('\n\n') });
     }
     this._histories[index].push({ role: 'user', content: text });
     const budget = this._llm.getContextLength() * 2;
@@ -282,6 +324,9 @@ body{
 }
 .chip.live{color:var(--txt)} .chip .dot{width:7px; height:7px; border-radius:50%; background:var(--accent); box-shadow:0 0 10px var(--accent); animation:pulse 2s infinite}
 .chip.engine{cursor:pointer; transition:.2s} .chip.engine:hover{border-color:var(--accent); color:var(--txt)}
+.chip.ob{cursor:pointer; transition:.2s} .chip.ob:hover{border-color:var(--accent); color:var(--txt)}
+.chip.ob.on{border-color:var(--accent); color:var(--accent)}
+.icon-btn.on{color:var(--accent); border-color:var(--accent)}
 
 .team-wrap{width:100%; max-width:1180px; padding:14px 44px 60px}
 .section-label{font-size:12px; letter-spacing:2px; color:var(--muted2); font-weight:800; margin:22px 4px 14px; text-transform:uppercase}
@@ -401,6 +446,7 @@ body{
     <div class="hero-chips">
       <div class="chip live"><span class="dot"></span><span id="staffCount">직원 출근</span></div>
       <div class="chip engine" id="engineChip" onclick="focusFirstAgent()">⚙️ <span id="engineLabel">엔진 연결</span></div>
+      <div class="chip ob" id="obChip" onclick="setOb()">📋 <span id="obLabel">온보딩 등록</span></div>
     </div>
   </div>
   <div class="team-wrap">
@@ -419,6 +465,7 @@ body{
     <div class="wh-right">
       <div class="eng-pills" id="engPills" style="display:flex; gap:6px"></div>
       <select class="model-sel" id="modelSel" style="display:none" onchange="pickModel(this.value)"></select>
+      <div class="icon-btn" id="obBtn" title="온보딩 브리핑 등록·관리" onclick="setOb()">📋</div>
       <div class="icon-btn" title="연결 확인" onclick="testConn()">🔗</div>
       <div class="icon-btn" title="대화 초기화" onclick="clearChat()">🗑️</div>
     </div>
@@ -567,6 +614,13 @@ function send(){
 }
 function pickModel(m){ vscode.postMessage({command:'setModel', model:m}); }
 function testConn(){ vscode.postMessage({command:'testConnection'}); }
+function setOb(){ vscode.postMessage({command:'setOnboarding'}); }
+function updateOb(on){
+  const chip=document.getElementById('obChip'), btn=document.getElementById('obBtn'), label=document.getElementById('obLabel');
+  if(label) label.textContent = on ? '온보딩 적용 중' : '온보딩 등록';
+  if(chip) chip.classList.toggle('on', !!on);
+  if(btn){ btn.classList.toggle('on', !!on); btn.title = on ? '온보딩 브리핑 적용 중 — 클릭해서 관리' : '온보딩 브리핑 등록·관리'; }
+}
 function clearChat(){ if(active<0) return; CHATS[active]=[]; vscode.postMessage({command:'clearHistory', index:active}); renderChat(active); }
 
 // ── textarea 자동 높이 ──
@@ -586,6 +640,7 @@ window.addEventListener('message', e=>{
       if(m.hasManager){ AGENTS.forEach(a=>{ if(/manager/i.test(a.name)||a.role.includes('총괄')||a.role.includes('부서장')) a.isManager=true; }); }
       hasManager = m.hasManager;
       updateEngineChip();
+      updateOb(!!m.onboarding);
       renderDashboard();
       // 자동 스케일: 직원 1명이면 대시보드 건너뛰고 바로 작업창
       if(AGENTS.length===1){ openAgent(AGENTS[0]._idx); }
@@ -644,6 +699,7 @@ window.addEventListener('message', e=>{
       setTimeout(()=>{ const h=document.getElementById('hint'); if(h.textContent===m.message) h.textContent=''; }, 3500);
       break;
     }
+    case 'onboardingState': updateOb(!!m.on); break;
     case 'historyCleared': break;
   }
 });

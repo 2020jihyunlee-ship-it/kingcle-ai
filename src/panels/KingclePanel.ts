@@ -197,6 +197,12 @@ export class KingclePanel implements vscode.WebviewViewProvider {
       systemContent += `\n\n<knowledge_base>\n아래 지식을 완전히 내면화하여 답변하세요. 지식에 없는 내용은 일반 지식으로 자연스럽게 보완하세요.\n\n${agent.brainContent}\n</knowledge_base>`;
     }
 
+    // 온보딩 브리핑(회사 확정값) — 등록 시 전 직원 공통 주입 (워크스페이스 📋에서 관리)
+    const onboarding = (this._context.globalState.get('kingcle_onboarding') as string) || '';
+    if (onboarding.trim()) {
+      systemContent += `\n\n<onboarding_brief>\n아래는 사용자가 등록한 온보딩 브리핑이다. 이 내용을 "온보딩 확정값"으로 사용한다.\n\n${onboarding}\n</onboarding_brief>`;
+    }
+
     // 빌더 트랙: Manager G 브레인 공유
     if (this._track === 'builder' && this._activeAgentIndex !== 0) {
       const managerG = this._agents[0];
