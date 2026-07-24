@@ -3,3 +3,4 @@ out/
 *.vsix
 *.js.map
 desktop/node_modules/
+desktop/dist/
