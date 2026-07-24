@@ -826,6 +826,7 @@ ipcMain.handle('kingcle', async (_e, msg) => {
       if (store.token && store.track === 'marketing') loadDept();
       else send({ command: 'status', message: '먼저 비밀코드로 부서를 활성화해주세요' });
       return { ok: true };
+    case 'goHome': loadHome(); return { ok: true };
     case 'chat':
       if (msg.relay === true) runDeptProject(msg.index, msg.text);
       else handleChat(msg.index, msg.text);
