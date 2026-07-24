@@ -7,7 +7,10 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 
-const API_BASE = 'https://www.ai-growth-map.xyz';
+// 서버 주소 — store.apiBase로 override 가능(익스텐션의 kingcle.apiBase와 동일 개념).
+// ⚠️ prod에 킹클 라우트(verify/brainpack)가 배포되기 전까지는 로컬 AGM dev(localhost:3000) 사용.
+const DEFAULT_API_BASE = 'https://www.ai-growth-map.xyz';
+function apiBase() { return (store.apiBase || '').trim().replace(/\/$/, '') || DEFAULT_API_BASE; }
 
 // ══════════ 영속 저장 (globalState 대체) ══════════
 let storePath = '';
@@ -297,7 +300,7 @@ function sendBoot() {
 async function fetchBrainpack() {
   if (!store.token) return;
   try {
-    const bp = await fetch(`${API_BASE}/api/kingcle/brainpack`, {
+    const bp = await fetch(`${apiBase()}/api/kingcle/brainpack`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token: store.token }),
     });
@@ -317,7 +320,7 @@ async function verifyCode(code) {
   const normalized = String(code || '').trim().toUpperCase();
   if (!normalized) return { success: false, message: '코드를 입력해주세요' };
   try {
-    const res = await fetch(`${API_BASE}/api/kingcle/verify`, {
+    const res = await fetch(`${apiBase()}/api/kingcle/verify`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ licenseKey: normalized, machineId: `desktop-${os.hostname()}` }),
     });
