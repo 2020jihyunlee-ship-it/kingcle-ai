@@ -230,10 +230,36 @@ const DEFAULT_STAGES = [
 
 // ══════════ 상태 ══════════
 let win = null;
-let agents = [];        // { ...shell, systemPrompt } — systemPrompt는 렌더러로 절대 안 보냄(IP 보호)
+let agents = [];        // 부서 직원 { ...shell, systemPrompt } — systemPrompt는 렌더러로 절대 안 보냄(IP 보호)
 let histories = [];
 let projectRunning = false;
 const llmCache = new Map();
+
+// 무료 홈(킹클 AI 본체 — 익스텐션 사이드바 이식) 상태
+const FREE_CODE = '1111';
+let currentPage = 'home'; // 'home' | 'dept'
+let homeAgents = [];
+let homeHistories = [];
+let homeActive = 0;
+
+function loadHomeAgents() {
+  const saved = store.homeAgents;
+  homeAgents = (saved && saved.length >= 5) ? saved : Array.from({ length: 5 }, (_, i) => ({
+    id: i, name: `에이전트 ${i + 1}`, role: '', icon: '🤖',
+    systemPrompt: '', brainContent: '', brainOn: false,
+  }));
+  homeHistories = homeAgents.map(() => []);
+}
+function saveHomeAgents() { store.homeAgents = homeAgents; saveStore(); }
+function loadHome() {
+  currentPage = 'home';
+  win.setTitle('킹클 AI');
+  win.loadFile(path.join(__dirname, 'renderer', 'home.html'));
+}
+function loadDept() {
+  currentPage = 'dept';
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+}
 
 function send(data) { if (win && !win.isDestroyed()) win.webContents.send('kingcle-event', data); }
 function defaultEngine() { return store.engine || 'claude'; }
@@ -623,9 +649,127 @@ async function handleToggleAgentMode() {
   send({ command: 'status', message: `🛠️ 실물 제작 모드 ON — 작업 폴더: ${store.workdir}`, ok: true });
 }
 
+// ══════════ 무료 홈 채팅 (KingclePanel._handleChat 이식) ══════════
+async function homeChat(text) {
+  const agent = homeAgents[homeActive];
+  if (!agent) return;
+  const llm = llmFor(-1);
+  if (!isCliEngine(defaultEngine()) && !llm.model) {
+    send({ command: 'error', message: '⚙️ 먼저 상단에서 AI 엔진(또는 모델)을 연결해주세요.' });
+    return;
+  }
+  let systemContent = agent.systemPrompt || '';
+  if (agent.brainOn && agent.brainContent) {
+    systemContent += `\n\n<knowledge_base>\n아래 지식을 완전히 내면화하여 답변하세요. 지식에 없는 내용은 일반 지식으로 자연스럽게 보완하세요.\n\n${agent.brainContent}\n</knowledge_base>`;
+  }
+  const onboarding = store.onboarding || '';
+  if (onboarding.trim()) {
+    systemContent += `\n\n<onboarding_brief>\n아래는 사용자가 등록한 온보딩 브리핑이다. 이 내용을 "온보딩 확정값"으로 사용한다.\n\n${onboarding}\n</onboarding_brief>`;
+  }
+  const messages = [];
+  if (systemContent.trim()) messages.push({ role: 'system', content: systemContent });
+  homeHistories[homeActive].push({ role: 'user', content: text });
+  messages.push(...homeHistories[homeActive].slice(-12));
+
+  send({ command: 'thinking', enabled: true });
+  let full = '';
+  let started = false;
+  try {
+    await llm.chatStream(messages, (chunk) => {
+      if (!started) {
+        started = true;
+        send({ command: 'thinking', enabled: false });
+        send({ command: 'streamStart', icon: agent.icon });
+      }
+      full += chunk;
+      send({ command: 'streamChunk', text: chunk });
+    });
+    homeHistories[homeActive].push({ role: 'assistant', content: full });
+    send({ command: 'streamEnd' });
+  } catch (e) {
+    send({ command: 'thinking', enabled: false });
+    send({ command: 'streamEnd' });
+    send({ command: 'error', message: interpretError(e) });
+  }
+}
+
+// 무료 홈의 비밀코드 처리 — 체험(1111) 로컬, 유료는 서버 검증 후 부서 페이지로 변신
+async function homeVerifyCode(code) {
+  const normalized = String(code || '').trim().toUpperCase();
+  if (normalized === FREE_CODE) {
+    store.accessLevel = 'test';
+    saveStore();
+    send({ command: 'codeResult', success: true, level: 'test', track: null });
+    return;
+  }
+  send({ command: 'verifying', enabled: true });
+  const r = await verifyCode(normalized); // 성공 시 token/track 저장 (boot는 부서 페이지에서)
+  send({ command: 'verifying', enabled: false });
+  if (!r.success) {
+    send({ command: 'codeResult', success: false, message: r.message });
+    return;
+  }
+  store.accessLevel = 'student';
+  saveStore();
+  send({ command: 'codeResult', success: true, level: 'student', track: store.track });
+  setTimeout(() => loadDept(), 1400); // 활성화 화면 잠깐 보여준 뒤 카멜레온 변신
+}
+
 // ══════════ IPC 라우팅 ══════════
 ipcMain.handle('kingcle', async (_e, msg) => {
   switch (msg.command) {
+    // ── 무료 홈 전용 ──
+    case 'sendMessage': homeChat(msg.text); return { ok: true };
+    case 'selectAgent': homeActive = msg.index; return { ok: true };
+    case 'updateAgent':
+      homeAgents[msg.index] = { ...homeAgents[msg.index], ...(msg.data || {}) };
+      saveHomeAgents();
+      return { ok: true };
+    case 'loadBrainPack': {
+      const r = await dialog.showOpenDialog(win, {
+        title: '브레인팩 파일 선택 (.md/.txt — 여러 개 가능)',
+        properties: ['openFile', 'multiSelections'],
+        filters: [{ name: 'Markdown/텍스트', extensions: ['md', 'txt'] }],
+      });
+      if (r.canceled || !r.filePaths.length) return { ok: true };
+      try {
+        const combined = r.filePaths.map(f => fs.readFileSync(f, 'utf8')).join('\n\n---\n\n');
+        const i = msg.agentIndex;
+        homeAgents[i].brainContent = combined;
+        homeAgents[i].brainOn = true;
+        saveHomeAgents();
+        send({ command: 'brainLoaded', agentIndex: i, content: 'loaded', size: combined.length });
+      } catch {
+        send({ command: 'status', message: '⚠️ 파일을 읽지 못했습니다' });
+      }
+      return { ok: true };
+    }
+    case 'toggleBrain':
+      homeAgents[msg.agentIndex].brainOn = !!msg.enabled;
+      saveHomeAgents();
+      return { ok: true };
+    case 'clearBrain':
+      homeAgents[msg.agentIndex].brainContent = '';
+      homeAgents[msg.agentIndex].brainOn = false;
+      saveHomeAgents();
+      send({ command: 'status', message: '브레인 초기화 완료' });
+      return { ok: true };
+    case 'setContextLength': store.contextLength = msg.length; saveStore(); return { ok: true };
+    case 'logout':
+      store.accessLevel = 'none';
+      store.track = null;
+      store.token = null;
+      saveStore();
+      send({ command: 'accessChanged', level: 'none', track: null });
+      return { ok: true };
+    case 'applyTemplate':
+    case 'toggleRelayMode':
+    case 'browseObsidianVault':
+    case 'browseVaultPath':
+    case 'loadFromObsidianTag':
+    case 'setVaultTag':
+      send({ command: 'status', message: 'ℹ️ 이 기능은 데스크톱 버전에 곧 추가됩니다' });
+      return { ok: true };
     case 'clientReady': {
       // 저장된 세션 자동 복귀 (재실행 시 코드 재입력 불필요)
       if (store.token && store.track === 'marketing') {
@@ -640,7 +784,13 @@ ipcMain.handle('kingcle', async (_e, msg) => {
       const d = isCliEngine(engine) ? await detectCli(parseCli(CLI_DEFAULTS[engine])) : { installed: true };
       return { engine, label: CLI_LABEL[engine] || engine, ...d };
     }
-    case 'verifyCode': return verifyCode(msg.code);
+    case 'verifyCode':
+      if (currentPage === 'home') { await homeVerifyCode(msg.code); return { ok: true }; }
+      return verifyCode(msg.code);
+    case 'openWorkspace':
+      if (store.token && store.track === 'marketing') loadDept();
+      else send({ command: 'status', message: '먼저 비밀코드로 부서를 활성화해주세요' });
+      return { ok: true };
     case 'chat':
       if (msg.relay === true) runDeptProject(msg.index, msg.text);
       else handleChat(msg.index, msg.text);
@@ -687,7 +837,22 @@ ipcMain.handle('kingcle', async (_e, msg) => {
       }
       return { ok: true };
     }
-    case 'getModels': await refreshModels(typeof msg.index === 'number' ? msg.index : -1); return { ok: true };
+    case 'getModels': {
+      // 홈은 {engine}으로 요청하고 modelList 이벤트를 기대, 부서는 {index}로 요청하고 models 이벤트를 기대
+      if (msg.engine) {
+        store.engine = msg.engine;
+        saveStore();
+        try {
+          const models = await llmFor(-1).getModels();
+          send({ command: 'modelList', models });
+        } catch {
+          send({ command: 'modelList', models: [] });
+        }
+        return { ok: true };
+      }
+      await refreshModels(typeof msg.index === 'number' ? msg.index : -1);
+      return { ok: true };
+    }
     case 'testConnection': {
       const idx = typeof msg.index === 'number' ? msg.index : -1;
       const ok = await (idx >= 0 ? llmFor(idx) : llmFor(-1)).testConnection();
@@ -704,8 +869,13 @@ ipcMain.handle('kingcle', async (_e, msg) => {
       return { ok: true };
     }
     case 'clearHistory':
-      if (histories[msg.index]) histories[msg.index] = [];
-      send({ command: 'historyCleared', index: msg.index });
+      if (typeof msg.index === 'number') {
+        if (histories[msg.index]) histories[msg.index] = [];
+        send({ command: 'historyCleared', index: msg.index });
+      } else {
+        homeHistories[homeActive] = [];
+        send({ command: 'status', message: '대화 기록 초기화' });
+      }
       return { ok: true };
     default:
       return { error: `알 수 없는 명령: ${msg.command}` };
@@ -715,6 +885,7 @@ ipcMain.handle('kingcle', async (_e, msg) => {
 app.whenReady().then(() => {
   storePath = path.join(app.getPath('userData'), 'state.json');
   loadStore();
+  loadHomeAgents();
   win = new BrowserWindow({
     width: 1320,
     height: 880,
@@ -726,7 +897,22 @@ app.whenReady().then(() => {
       nodeIntegration: false,
     },
   });
-  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  // 홈(무료 킹클 AI)이 첫 화면 — 부서가 활성화된 세션은 바로 출근
+  win.webContents.on('did-finish-load', () => {
+    if (currentPage === 'home') {
+      setTimeout(() => send({
+        command: 'init',
+        accessLevel: store.accessLevel || 'none',
+        track: store.track || null,
+        agents: homeAgents,
+        activeAgentIndex: homeActive,
+        vaultPath: '',
+        vaultTag: '#kingcle-ai',
+      }), 200);
+    }
+  });
+  if (store.token && store.track === 'marketing') loadDept();
+  else loadHome();
 });
 
 app.on('window-all-closed', () => app.quit());
