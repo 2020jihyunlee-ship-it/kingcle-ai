@@ -1,0 +1,13 @@
+{
+  "name": "kingcle-desktop",
+  "productName": "킹클 AI",
+  "version": "0.1.0",
+  "description": "킹클 AI 데스크톱 — 비밀코드 한 줄로 출근하는 내 회사 AI 부서",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "^31.0.0"
+  }
+}
