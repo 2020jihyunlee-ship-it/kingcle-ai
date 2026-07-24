@@ -260,6 +260,20 @@ function loadDept() {
   currentPage = 'dept';
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 }
+function loadWizard() {
+  currentPage = 'wizard';
+  win.setTitle('킹클 AI — 시작 준비');
+  win.loadFile(path.join(__dirname, 'renderer', 'wizard.html'));
+}
+async function probeUrl(url) {
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 1500);
+    const r = await fetch(url, { signal: ctrl.signal });
+    clearTimeout(t);
+    return r.ok;
+  } catch { return false; }
+}
 
 function send(data) { if (win && !win.isDestroyed()) win.webContents.send('kingcle-event', data); }
 function defaultEngine() { return store.engine || 'claude'; }
@@ -784,6 +798,27 @@ ipcMain.handle('kingcle', async (_e, msg) => {
       const d = isCliEngine(engine) ? await detectCli(parseCli(CLI_DEFAULTS[engine])) : { installed: true };
       return { engine, label: CLI_LABEL[engine] || engine, ...d };
     }
+    case 'detectAll': {
+      const [claude, codex, gemini, ollama, lmstudio] = await Promise.all([
+        detectCli(parseCli(CLI_DEFAULTS.claude)),
+        detectCli(parseCli(CLI_DEFAULTS.codex)),
+        detectCli(parseCli(CLI_DEFAULTS.gemini)),
+        probeUrl('http://localhost:11434/api/tags').then(ok => ({ installed: ok })),
+        probeUrl('http://localhost:1234/v1/models').then(ok => ({ installed: ok })),
+      ]);
+      return { claude, codex, gemini, ollama, lmstudio };
+    }
+    case 'wizardDone':
+      if (msg.engine) store.engine = msg.engine;
+      store.wizardDone = true;
+      saveStore();
+      loadHome();
+      return { ok: true };
+    case 'openExternal': {
+      const u = String(msg.url || '');
+      if (/^https:\/\//.test(u)) require('electron').shell.openExternal(u);
+      return { ok: true };
+    }
     case 'verifyCode':
       if (currentPage === 'home') { await homeVerifyCode(msg.code); return { ok: true }; }
       return verifyCode(msg.code);
@@ -912,7 +947,8 @@ app.whenReady().then(() => {
     }
   });
   if (store.token && store.track === 'marketing') loadDept();
-  else loadHome();
+  else if (store.wizardDone) loadHome();
+  else loadWizard(); // 최초 실행 — 엔진 준비 마법사부터
 });
 
 app.on('window-all-closed', () => app.quit());

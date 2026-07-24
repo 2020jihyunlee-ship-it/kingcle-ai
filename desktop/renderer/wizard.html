@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>킹클 AI — 시작 준비</title>
+<style>
+:root{
+  --accent:#ff7a59; --accent2:#ffb27a; --glow:rgba(255,122,89,.45);
+  --bg:#eef1f8; --panel:#ffffff; --line:rgba(28,32,64,.09);
+  --txt:#181a2e; --muted:#6a6d85; --muted2:#a2a4b8;
+}
+*{box-sizing:border-box; margin:0; padding:0}
+html,body{height:100%}
+body{
+  font-family:'Pretendard','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;
+  color:var(--txt); display:flex; align-items:center; justify-content:center; overflow-y:auto;
+  background:
+    radial-gradient(1200px 700px at 8% -12%, var(--glow), transparent 56%),
+    radial-gradient(1000px 640px at 112% 2%, rgba(96,132,255,.12), transparent 55%),
+    linear-gradient(180deg,#ffffff 0%,#eef1f8 100%);
+}
+.card{width:640px; max-width:94vw; margin:30px 0; padding:38px 34px; border-radius:26px; text-align:center;
+  background:var(--panel); border:1px solid var(--line); box-shadow:0 24px 60px -20px var(--glow)}
+.orb{width:84px; height:84px; border-radius:24px; margin:0 auto 16px; display:grid; place-items:center; font-size:40px;
+  background:linear-gradient(150deg,var(--accent),var(--accent2)); box-shadow:0 16px 40px -14px var(--glow)}
+h1{font-size:22px; font-weight:800; margin-bottom:6px; letter-spacing:-.4px}
+.sub{font-size:13.5px; color:var(--muted); margin-bottom:20px; line-height:1.65}
+.list{display:flex; flex-direction:column; gap:10px; text-align:left}
+.row{padding:14px 16px; border-radius:16px; background:var(--bg); border:1px solid var(--line); transition:.2s}
+.row.ok{border-color:var(--accent); background:#fff}
+.row-head{display:flex; align-items:center; gap:10px}
+.r-name{font-size:14.5px; font-weight:800}
+.r-badge{font-size:10px; font-weight:800; color:var(--accent); border:1px solid var(--accent); border-radius:100px; padding:2px 8px}
+.r-desc{flex:1; font-size:11.5px; color:var(--muted); text-align:right}
+.chip{font-size:11px; font-weight:800; padding:4px 11px; border-radius:100px; white-space:nowrap; color:var(--muted); background:var(--panel); border:1px solid var(--line)}
+.chip.ok{color:#fff; background:linear-gradient(120deg,var(--accent),var(--accent2)); border:none}
+.r-steps{margin-top:10px; display:flex; flex-direction:column; gap:6px}
+.step{display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted)}
+.step code{flex:1; font-family:Consolas,monospace; font-size:11.5px; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px 10px; overflow-x:auto; white-space:nowrap; color:var(--txt)}
+.copy{font-size:11px; font-weight:700; padding:6px 10px; border-radius:8px; cursor:pointer; white-space:nowrap; color:var(--muted); background:var(--panel); border:1px solid var(--line); font-family:inherit}
+.copy:hover{border-color:var(--accent); color:var(--txt)}
+.link{color:var(--accent); font-weight:700; cursor:pointer; text-decoration:none}
+.foot{margin-top:20px; display:flex; gap:10px; justify-content:center; align-items:center}
+.btn{padding:12px 20px; border-radius:13px; border:none; cursor:pointer; font-size:14px; font-weight:800; font-family:inherit; transition:.2s}
+.btn-main{color:#fff; background:linear-gradient(120deg,var(--accent),var(--accent2)); box-shadow:0 10px 24px -10px var(--glow)}
+.btn-main:disabled{opacity:.45; cursor:default}
+.btn-sub{color:var(--muted); background:var(--bg); border:1px solid var(--line)}
+.hint{margin-top:12px; font-size:11.5px; color:var(--muted2)}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="orb">⚙️</div>
+  <h1>AI 엔진 준비</h1>
+  <div class="sub">킹클 AI는 <b>내 PC의 AI를 연결</b>해 사용합니다.<br>아래 중 <b>하나만</b> 준비되면 시작할 수 있어요. 이미 쓰는 AI 구독이 있다면 그걸 고르세요.</div>
+  <div class="list" id="list"></div>
+  <div class="foot">
+    <button class="btn btn-sub" onclick="recheck(true)">🔄 설치 확인</button>
+    <button class="btn btn-main" id="startBtn" disabled onclick="start()">킹클 AI 시작하기 →</button>
+  </div>
+  <div class="hint">💡 CLI 설치에는 <a class="link" onclick="openExt('https://nodejs.org')">Node.js</a>가 필요합니다 · 설치 후 터미널에서 한 번 실행해 로그인하세요</div>
+</div>
+
+<script>
+const ENGINES = [
+  { id:'claude', name:'클로드 코드', badge:'권장 · 품질 최고', desc:'Claude Pro/Max 구독',
+    steps:[{cmd:'npm install -g @anthropic-ai/claude-code'},{text:'터미널에서 claude 실행 → 브라우저 로그인 (최초 1회)'}] },
+  { id:'codex', name:'코덱스', desc:'ChatGPT 구독',
+    steps:[{cmd:'npm install -g @openai/codex'},{text:'터미널에서 codex 실행 → 로그인 (최초 1회)'}] },
+  { id:'gemini', name:'제미나이', desc:'구글 계정',
+    steps:[{cmd:'npm install -g @google/gemini-cli'},{text:'터미널에서 gemini 실행 → 로그인 (최초 1회)'}] },
+  { id:'ollama', name:'Ollama', desc:'완전 무료 · 로그인 불필요',
+    steps:[{text:'<a class="link" onclick="openExt(\'https://ollama.com\')">ollama.com</a>에서 설치'},{cmd:'ollama pull gemma2:2b'}] },
+];
+let ST = {};
+let ready = [];
+
+function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function openExt(u){ window.kingcle.invoke({command:'openExternal', url:u}); }
+function copyCmd(btn, cmd){
+  navigator.clipboard.writeText(cmd);
+  btn.textContent = '복사됨 ✓';
+  setTimeout(()=>btn.textContent='명령 복사', 1500);
+}
+function render(){
+  const list = document.getElementById('list');
+  list.innerHTML = '';
+  ENGINES.forEach(e=>{
+    const ok = !!(ST[e.id] && ST[e.id].installed);
+    const row = document.createElement('div');
+    row.className = 'row' + (ok ? ' ok' : '');
+    let steps = '';
+    if(!ok){
+      steps = '<div class="r-steps">' + e.steps.map(s =>
+        s.cmd
+          ? '<div class="step"><code>'+esc(s.cmd)+'</code><button class="copy" onclick="copyCmd(this, \''+s.cmd.replace(/'/g,"\\'")+'\')">명령 복사</button></div>'
+          : '<div class="step">'+s.text+'</div>'
+      ).join('') + '</div>';
+    }
+    row.innerHTML = '<div class="row-head"><span class="r-name">'+e.name+'</span>'
+      + (e.badge ? '<span class="r-badge">'+e.badge+'</span>' : '')
+      + '<span class="r-desc">'+e.desc+'</span>'
+      + '<span class="chip'+(ok?' ok':'')+'">'+(ok?'✅ 준비됨':'미설치')+'</span></div>' + steps;
+    list.appendChild(row);
+  });
+  const btn = document.getElementById('startBtn');
+  btn.disabled = ready.length === 0;
+  btn.textContent = ready.length ? '킹클 AI 시작하기 →' : '엔진 준비 후 시작할 수 있어요';
+}
+async function recheck(manual){
+  if(manual){ document.getElementById('startBtn').textContent = '확인 중…'; }
+  ST = await window.kingcle.invoke({command:'detectAll'});
+  ready = ENGINES.map(e=>e.id).filter(id=>ST[id] && ST[id].installed);
+  render();
+}
+function start(){
+  const engine = ready.includes('claude') ? 'claude' : ready[0];
+  window.kingcle.invoke({command:'wizardDone', engine});
+}
+recheck(false);
+</script>
+</body>
+</html>
