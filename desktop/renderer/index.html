@@ -428,7 +428,7 @@ function renderDashboard(){
 
 // ── 뷰 전환 ──
 function show(id){
-  ['lock','wizard','dashboard','workview'].forEach(v=>document.getElementById(v).classList.toggle('active', v===id));
+  ['lock','dashboard','workview'].forEach(v=>{ const el=document.getElementById(v); if(el) el.classList.toggle('active', v===id); });
 }
 function goDashboard(){ if(AGENTS.length<=1) return; active=-1; show('dashboard'); }
 function focusFirstAgent(){ if(AGENTS[0]) openAgent(AGENTS[0]._idx); }
