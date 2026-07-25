@@ -725,8 +725,8 @@ async function homeVerifyCode(code) {
   }
   store.accessLevel = 'student';
   saveStore();
-  send({ command: 'codeResult', success: true, level: 'student', track: store.track });
-  setTimeout(() => loadDept(), 1400); // 활성화 화면 잠깐 보여준 뒤 카멜레온 변신
+  // 두뇌까지 이미 받아온 상태 → 중간 안내 화면 없이 곧바로 카멜레온 변신
+  loadDept();
 }
 
 // ══════════ IPC 라우팅 ══════════
