@@ -17,6 +17,7 @@ supabase_setup.sql
 # 내부 설계·사업 문서 및 코칭 교재 — 고객 배포 패키지에서 제외 (IP 보호)
 WORKSPACE_DESIGN.md
 DESKTOP_APP_DESIGN.md
+VIDEO_KIT_PLAN.md
 desktop/**
 자비스형_마케팅부/**
 AGENT_MODE_DESIGN.md
