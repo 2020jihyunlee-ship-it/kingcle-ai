@@ -243,19 +243,6 @@ body{
 </head>
 <body>
 
-<!-- ══════════ 락 화면 ══════════ -->
-<div class="view active" id="lock">
-  <div class="lock-card">
-    <div class="lock-orb">📣</div>
-    <div class="lock-title">킹클 AI</div>
-    <div class="lock-sub">비밀코드를 입력하면<br>내 회사의 AI 부서가 출근합니다</div>
-    <input class="lock-input" id="codeInput" placeholder="비밀코드 붙여넣기">
-    <button class="lock-btn" id="unlockBtn" onclick="unlock()">출근시키기 →</button>
-    <div class="lock-err" id="lockErr"></div>
-    <div class="lock-eng" id="engStatus">엔진 확인 중…</div>
-  </div>
-</div>
-
 <!-- 회사명 모달 -->
 <div class="ov" id="companyOv">
   <div class="ov-card">
@@ -428,7 +415,7 @@ function renderDashboard(){
 
 // ── 뷰 전환 ──
 function show(id){
-  ['lock','dashboard','workview'].forEach(v=>{ const el=document.getElementById(v); if(el) el.classList.toggle('active', v===id); });
+  ['dashboard','workview'].forEach(v=>{ const el=document.getElementById(v); if(el) el.classList.toggle('active', v===id); });
 }
 function goDashboard(){ if(AGENTS.length<=1) return; active=-1; show('dashboard'); }
 function focusFirstAgent(){ if(AGENTS[0]) openAgent(AGENTS[0]._idx); }
@@ -653,28 +640,9 @@ function updateEngineChip(){
   document.getElementById('engineLabel').textContent = '기본 엔진 · '+engLabel(engine);
 }
 
-// ── 데스크톱 부팅: 엔진 감지 + 저장 세션 자동 복귀 ──
-async function unlock(){
-  const code = document.getElementById('codeInput').value.trim();
-  if(!code) return;
-  const btn = document.getElementById('unlockBtn');
-  btn.disabled = true; btn.textContent = '검증 중…';
-  document.getElementById('lockErr').textContent = '';
-  const r = await window.kingcle.invoke({command:'verifyCode', code});
-  btn.disabled = false; btn.textContent = '출근시키기 →';
-  if(!r || !r.success){ document.getElementById('lockErr').textContent = (r && r.message) || '유효하지 않은 코드입니다'; }
-  // 성공 시 main이 boot 이벤트를 보내 대시보드로 전환된다
-}
-document.getElementById('codeInput').addEventListener('keydown', e=>{ if(e.key==='Enter') unlock(); });
 document.getElementById('companyInp').addEventListener('keydown', e=>{ if(e.key==='Enter') companyOk(); });
-(async ()=>{
-  try{
-    const d = await window.kingcle.invoke({command:'detectEngine'});
-    document.getElementById('engStatus').textContent =
-      d && d.installed ? ('⚙️ '+d.label+' 연결 준비됨') : '⚠️ CLI 엔진이 감지되지 않았습니다 — 클로드 코드 설치 후 재시작';
-  }catch(e){ document.getElementById('engStatus').textContent = ''; }
-  window.kingcle.invoke({command:'clientReady'});
-})();
+// 부서 페이지는 세션이 있을 때만 열린다 → 즉시 clientReady를 보내 boot(대시보드)로 진입
+window.kingcle.invoke({command:'clientReady'});
 </script>
 </body>
 </html>
