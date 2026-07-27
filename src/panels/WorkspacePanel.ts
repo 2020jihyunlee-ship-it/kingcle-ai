@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as fs from 'fs';
 import { LLMProvider, ChatMessage, EngineType } from '../providers/LLMProvider';
 import { isCliEngine } from '../providers/CliProvider';
-import { AgentTemplate, Track } from '../templates';
+import { AgentTemplate, Track, DeptSpec, deptSpec } from '../templates';
 import { getDeptTheme, DeptTheme } from '../theme';
 
 // 직원 캐릭터 아바타 파일 매핑 (media/agents/<track>/<file>). agent id 기준.
@@ -21,6 +21,14 @@ const ENGINE_RECS: Partial<Record<Track, Record<number, { engine: EngineType; wh
     4: { engine: 'gemini', why: '체크리스트 정형 업무라 품질 차이가 거의 없음 — 가벼운 엔진으로 충분' },
     5: { engine: 'claude', why: '검수 판정 품질이 부서 전체 품질을 결정' },
     6: { engine: 'claude', why: 'Apps Script·랜딩페이지 코드 생성 정확도' },
+  },
+  coaching: {
+    0: { engine: 'claude', why: '코칭 사이클 오케스트레이션·맥락 유지 — 품질 최우선 자리' },
+    1: { engine: 'claude', why: '모호한 바람을 검증 가능한 목표로 캐묻는 대화 능력' },
+    2: { engine: 'claude', why: '제약 속에서 레버리지를 찾는 전략 추론' },
+    3: { engine: 'gemini', why: '시간 배분·루틴 배치는 정형 작업이라 가벼운 엔진으로 충분' },
+    4: { engine: 'claude', why: '실행을 지속시키는 코칭 화법의 뉘앙스' },
+    5: { engine: 'claude', why: '반려 판정 품질이 코칭 전체의 실효성을 결정' },
   },
 };
 
@@ -41,6 +49,7 @@ export class WorkspacePanel {
   private _engine: EngineType;
   private _track: Track;
   private _theme: DeptTheme;
+  private _spec: DeptSpec | undefined;   // 부서형 트랙일 때만 존재(릴레이·부서장·검수 게이트 배선)
   private _agents: WsAgent[];
   private _histories: ChatMessage[][];
   private _disposables: vscode.Disposable[] = [];
@@ -75,6 +84,7 @@ export class WorkspacePanel {
     this._context = context;
     this._track = track;
     this._theme = getDeptTheme(track);
+    this._spec = deptSpec(track);
     this._agents = agents;
     this._histories = agents.map(() => []);
 
@@ -100,6 +110,7 @@ export class WorkspacePanel {
   private _reload(track: Track, agents: WsAgent[]) {
     this._track = track;
     this._theme = getDeptTheme(track);
+    this._spec = deptSpec(track);
     this._agents = agents;
     this._histories = agents.map(() => []);
     this._panel.title = this._deptLabel();
@@ -128,8 +139,8 @@ export class WorkspacePanel {
       onboarding: !!((this._context.globalState.get('kingcle_onboarding') as string) || '').trim(),
       agentMode: this._llm.isAgentModeActive(),
       workdir: (this._context.globalState.get('kingcle_workdir') as string) || '',
-      // 전략기획 = 부서장 겸직 (DEPT §2: 루프 오케스트레이터. 별도 7번 직원 없음)
-      managerIdx: this._track === 'marketing' ? this._agents.findIndex(a => a.name.includes('전략기획')) : -1,
+      // 부서장은 별도 직원이 아니라 겸직 (DEPT §2: 루프 오케스트레이터). 부서별 담당은 DEPT_SPECS.
+      managerIdx: this._spec ? this._agents.findIndex(a => a.name.includes(this._spec!.managerName)) : -1,
       // 직원별 엔진 (오버라이드 없으면 부서 기본) + 추천 엔진
       engines: this._agents.map((_, i) => this._agentEngines[i]?.engine || this._engine),
       recs: this._agents.map((_, i) => ENGINE_RECS[this._track]?.[i] || null),
@@ -279,22 +290,17 @@ export class WorkspacePanel {
   // ── 부서 프로젝트 오케스트레이션 (부서장 = 전략기획 겸직, DEPT §2 루프) ──
   // 계획(JSON) → 순차 실행(산출물 릴레이) → QC 반려 시 재작업 루프(자기개선, 최대 2회) → 부서장 종합 보고.
   // 정직 원칙: 실측·확정 없는 값은 [추정] 표기 강제. 계획 파싱 실패 시 기본 루프 폴백.
-  private static readonly DEFAULT_STAGES = [
-    { agent: '전략기획', task: '이 프로젝트의 실행 기획서를 작성하라: 채널·소재·후크·필요 산출물 목록·작업 순서.' },
-    { agent: '카피라이터', task: '기획서에 맞춰 필요한 문안(제목·캡션·본문·해시태그·CTA)을 작성하라.' },
-    { agent: '콘텐츠 제작', task: '기획서와 문안으로 콘텐츠를 제작하라. 실물 제작 모드가 켜져 있으면 작업 폴더에 파일로 저장하고 경로를 보고하라.' },
-    { agent: 'QC 게이트', task: '위 산출물 전체를 검수하라. 기준은 "이대로 발행해도 부끄럽지 않은 콘텐츠 품질"이다 — 어중간하면 반려하라. 반드시 첫 줄에 "판정: 통과" 또는 "판정: 반려"를 쓰고, 반려면 구체적 수정 지시를 제시하라.' },
-    { agent: '발행 관리자', task: 'QC 결과를 반영해 발행 체크리스트·고정댓글·후속 계획을 준비하라.' },
-  ];
   private static readonly PRINCIPLES = '작업 원칙: ① 품질 절대우선 — 콘텐츠 품질이 가장 중요하다. 네가 낼 수 있는 최고 품질로 만들어라. 속도·분량 채우기·편의를 위해 품질을 깎지 않으며, 미달이면 다시 만든다. ② 정직 원칙 — 실측·확정 정보가 없으면 지어내지 말고 [추정]으로 표기하라.';
 
   private _deptHeadPrompt(): string {
     const roster = this._agents.map(a => `${a.name}(${a.role})`).join(', ');
     return [
       '<dept_head>',
-      '너는 AI 마케팅부의 부서장(전략기획 겸직)이다. 사용자의 지시를 부서 프로젝트로 지휘한다.',
+      this._spec?.head || '',
       `부서원: ${roster}`,
-      '원칙: ① 품질 절대우선 — 결과물의 품질이 가장 중요하다. 속도·토큰·편의는 품질을 깎는 이유가 될 수 없고, 품질 미달이면 QC 재작업을 주저하지 않는다 ② 필요한 직원만 투입 ③ 발행물이 있으면 QC 게이트를 발행 관리자보다 먼저 ④ 실측 수치 분석은 분석가에게 ⑤ 정직 원칙 — 실측 없는 값은 [추정] 표기, 지어내지 않는다 ⑥ 사용자 확인 지점(캘린더 승인·발행 최종 검수)은 최종 보고에 명시한다.',
+      this._track === 'coaching'
+        ? '원칙: ① 품질 절대우선 — 사용자가 실제로 실행해 목표에 도달하는 것이 기준이다. 듣기 좋은 계획보다 지킬 수 있는 계획을 만든다 ② 필요한 직원만 투입 ③ 실행 계획이 나오면 회고 피드백을 마지막에 두어 검증한다 ④ 사용자의 현재 상황·가용 시간을 모르면 지어내지 말고 물어본다 ⑤ 정직 원칙 — 실측 없는 값은 [추정] 표기, 근거 없는 낙관·과장은 금지한다 ⑥ 사용자 확인 지점(목표 합의·주간 분량 승인)은 최종 보고에 명시한다.'
+        : '원칙: ① 품질 절대우선 — 결과물의 품질이 가장 중요하다. 속도·토큰·편의는 품질을 깎는 이유가 될 수 없고, 품질 미달이면 QC 재작업을 주저하지 않는다 ② 필요한 직원만 투입 ③ 발행물이 있으면 QC 게이트를 발행 관리자보다 먼저 ④ 실측 수치 분석은 분석가에게 ⑤ 정직 원칙 — 실측 없는 값은 [추정] 표기, 지어내지 않는다 ⑥ 사용자 확인 지점(캘린더 승인·발행 최종 검수)은 최종 보고에 명시한다.',
       '</dept_head>',
     ].join('\n');
   }
@@ -308,7 +314,7 @@ export class WorkspacePanel {
     const llm = this._llmFor(managerIdx);
     const sys = [...this._systemFor(mgr, llm), this._deptHeadPrompt()];
     const names = this._agents.map(a => a.name).join('", "');
-    const ask = `[부서 프로젝트 지시]\n${goal}\n\n위 지시를 수행할 작업 계획을 아래 JSON 형식으로만 출력하라(설명·코드펜스 금지):\n{"steps":[{"agent":"직원 이름","task":"그 직원에게 내릴 구체적 임무"}]}\n규칙: steps는 2~6개, agent는 "${names}" 중 하나, 배열 순서대로 실행된다. 검수가 필요한 산출물이 있으면 QC 게이트 단계를 포함하라.`;
+    const ask = `[부서 프로젝트 지시]\n${goal}\n\n위 지시를 수행할 작업 계획을 아래 JSON 형식으로만 출력하라(설명·코드펜스 금지):\n{"steps":[{"agent":"직원 이름","task":"그 직원에게 내릴 구체적 임무"}]}\n규칙: steps는 2~6개, agent는 "${names}" 중 하나, 배열 순서대로 실행된다. ${this._spec?.planHint || ''}`;
     try {
       const raw = await llm.chat([
         { role: 'system', content: sys.join('\n\n') },
@@ -371,7 +377,7 @@ export class WorkspacePanel {
       // 1) 부서장 작업 계획
       this._panel.webview.postMessage({ command: 'status', message: '🧠 부서장이 작업 계획을 세우는 중…', ok: true });
       const plan = (await this._planDeptProject(managerIdx, mgr, goal))
-        || WorkspacePanel.DEFAULT_STAGES.filter(s => this._findAgentIdx(s.agent) >= 0);
+        || (this._spec?.stages || []).filter(s => this._findAgentIdx(s.agent) >= 0);
       const planText = '### 🎯 부서장 작업 계획\n\n' + plan.map((s, i) => `${i + 1}. **${s.agent}** — ${s.task}`).join('\n');
       this._panel.webview.postMessage({ command: 'notice', index: managerIdx, text: planText });
       this._histories[managerIdx].push({ role: 'assistant', content: planText });
@@ -388,14 +394,15 @@ export class WorkspacePanel {
         const out = await this._runStage(managerIdx, agent, content, this._llmFor(idx));
         outputs.push({ name: agent.name, text: out });
 
-        // 자기개선 루프: QC 반려 → 직전 담당 재작업 → QC 재검수 (최대 2회)
-        if (/QC/.test(agent.name) && /판정\s*[:：]\s*반려/.test(out) && revisions < 2 && outputs.length >= 2) {
+        // 자기개선 루프: 검수 게이트 반려 → 직전 담당 재작업 → 재검수 (최대 2회)
+        const isGate = !!this._spec && agent.name.includes(this._spec.gateAgent);
+        if (isGate && /판정\s*[:：]\s*반려/.test(out) && revisions < 2 && outputs.length >= 2) {
           revisions++;
           const prev = outputs[outputs.length - 2];
           const prodIdx = this._findAgentIdx(prev.name);
           if (prodIdx >= 0) {
             const prod = this._agents[prodIdx];
-            const fix = `[부서 프로젝트 지시]\n${goal}\n\n[QC 반려 — 수정 지시]\n${out}\n\n[너의 직전 산출물]\n${prev.text}\n\n[너의 임무]\nQC 수정 지시를 모두 반영해 산출물을 다시 제출하라.\n\n${WorkspacePanel.PRINCIPLES}`;
+            const fix = `[부서 프로젝트 지시]\n${goal}\n\n[${agent.name} 반려 — 수정 지시]\n${out}\n\n[너의 직전 산출물]\n${prev.text}\n\n[너의 임무]\n반려 사유와 수정 지시를 모두 반영해 산출물을 다시 제출하라.\n\n${WorkspacePanel.PRINCIPLES}`;
             const fixed = await this._runStage(managerIdx, prod, fix, this._llmFor(prodIdx));
             outputs.push({ name: prod.name, text: fixed });
             plan.splice(i + 1, 0, { agent: agent.name, task: '재제출된 산출물을 재검수하라. 반드시 첫 줄에 "판정: 통과" 또는 "판정: 반려"를 쓰라.' });
@@ -405,7 +412,7 @@ export class WorkspacePanel {
 
       // 3) 부서장 종합 보고 (+ 원장 갱신 = 부서의 자기개선 순환)
       const allOut = outputs.map(o => `[${o.name} 산출물]\n${o.text}`).join('\n\n');
-      const finalAsk = `[부서 프로젝트 지시]\n${goal}\n\n${allOut}\n\n[너의 임무]\n부서장으로서 최종 결과 보고서를 작성하라: ① 핵심 산출물 요약 ② 사용자 확인 필요 지점(캘린더 승인·발행 최종 검수) ③ 다음 단계 제안 ④ 원장에 기록할 것이 있으면 [원장 갱신] 블록(히트/실측/실수)으로 정리.\n\n${WorkspacePanel.PRINCIPLES}`;
+      const finalAsk = `[부서 프로젝트 지시]\n${goal}\n\n${allOut}\n\n[너의 임무]\n부서장으로서 최종 결과 보고서를 작성하라: ① 핵심 산출물 요약 ② 사용자 확인 필요 지점 ③ 다음 단계 제안 ④ 원장에 기록할 것이 있으면 [원장 갱신] 블록(히트/실측/실수)으로 정리.\n\n${WorkspacePanel.PRINCIPLES}`;
       const finalAgent: WsAgent = {
         ...mgr,
         name: '부서장 보고',
@@ -462,7 +469,7 @@ export class WorkspacePanel {
   // ── 부서 간판: 고객 회사명 붙이기 (예: "킹클코치 마케팅부") ──
   private _deptLabel(): string {
     const c = ((this._context.globalState.get('kingcle_company') as string) || '').trim();
-    if (c && this._track === 'marketing') return `${c} 마케팅부`;
+    if (c && this._spec) return `${c} ${this._spec.labelSuffix}`;
     return this._theme.label;
   }
 

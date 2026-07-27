@@ -19,6 +19,11 @@ export const DEPT_THEME: Record<Track, DeptTheme> = {
     tagline: '브랜드를 세상에 알리는 정예 마케팅 직원',
     accent: '#ff7a59', accent2: '#ffb27a', glow: 'rgba(255,122,89,0.45)',
   },
+  coaching: {
+    icon: '🧭', label: 'AI 코칭부', deptTag: 'COACHING DEPARTMENT',
+    tagline: '목표 설정부터 회고 피드백까지, 끝까지 끌고 가는 코치 팀',
+    accent: '#0ea5e9', accent2: '#7dd3fc', glow: 'rgba(14,165,233,0.45)',
+  },
   standard: {
     icon: '🎯', label: '킹클 업무 지원부', deptTag: 'PRODUCTIVITY DEPARTMENT',
     tagline: '목표부터 회고까지, 일을 끝내는 G-STAR 팀',

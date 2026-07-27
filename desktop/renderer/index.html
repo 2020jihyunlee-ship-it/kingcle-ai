@@ -247,7 +247,7 @@ body{
 <div class="ov" id="companyOv">
   <div class="ov-card">
     <div class="ov-title">부서 간판 — 회사/브랜드 이름</div>
-    <div class="ov-sub">비우고 확인하면 기본(AI 마케팅부)으로 돌아갑니다</div>
+    <div class="ov-sub" id="companyHint">비우고 확인하면 기본 이름으로 돌아갑니다</div>
     <input class="ov-input" id="companyInp" placeholder="예: 킹클코치">
     <div class="ov-btns"><button class="ov-no" onclick="companyCancel()">취소</button><button class="ov-ok" onclick="companyOk()">확인</button></div>
   </div>
@@ -258,7 +258,7 @@ body{
   <div class="dept-hero">
     <div class="dept-tag" id="deptTag"></div>
     <div class="orb-wrap"><div class="orb-glow"></div><div class="orb" id="deptOrb"></div></div>
-    <div class="dept-name" id="deptName" style="cursor:pointer" title="클릭해서 회사 이름 붙이기 (예: 킹클코치 마케팅부)" onclick="renameDept()"></div>
+    <div class="dept-name" id="deptName" style="cursor:pointer" title="클릭해서 회사 이름 붙이기" onclick="renameDept()"></div>
     <div class="dept-line" id="deptLine"></div>
     <div class="hero-chips">
       <div class="chip live"><span class="dot"></span><span id="staffCount">직원 출근</span></div>
@@ -371,6 +371,16 @@ function md(src){
 }
 // 직원 얼굴: 캐릭터 이미지(avatar)가 있으면 사진, 없으면 이모지 폴백
 function faceHtml(a){ return a && a.avatar ? '<img src="'+a.avatar+'" alt="">' : (a ? a.icon : '🤖'); }
+
+// 부서 변신: 코드의 track에 따라 간판·색이 통째로 바뀐다(테마는 main.js DEPTS에서 내려옴).
+function applyTheme(t){
+  Object.assign(BOOT, t);
+  BOOT.baseLabel = t.label;   // 회사명이 붙기 전 원래 부서 이름(간판 되돌리기 안내용)
+  const r = document.documentElement.style;
+  if(t.accent)  r.setProperty('--accent',  t.accent);
+  if(t.accent2) r.setProperty('--accent2', t.accent2);
+  if(t.glow)    r.setProperty('--glow',    t.glow);
+}
 
 // ── 대시보드 렌더 ──
 function renderDashboard(){
@@ -515,6 +525,7 @@ function setAgent(){ vscode.postMessage({command:'setAgentMode'}); }
 function renameDept(){
   const inp=document.getElementById('companyInp');
   inp.value=COMPANY;
+  document.getElementById('companyHint').textContent='비우고 확인하면 기본('+(BOOT.baseLabel||BOOT.label)+')으로 돌아갑니다';
   document.getElementById('companyOv').style.display='flex';
   setTimeout(()=>inp.focus(), 60);
 }
@@ -555,6 +566,7 @@ window.kingcle.on(m=>{
       updateEngineChip();
       updateOb(!!m.onboarding);
       updateAgent(!!m.agentMode, m.workdir||'');
+      if(m.theme){ applyTheme(m.theme); }
       if(m.label){ BOOT.label = m.label; }
       if(typeof m.company==='string') COMPANY = m.company;
       renderDashboard();

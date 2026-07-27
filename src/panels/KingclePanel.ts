@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
 import { LLMProvider, ChatMessage, EngineType } from '../providers/LLMProvider';
-import { Track, AgentTemplate, STANDARD_TEMPLATES, ENTREPRENEUR_TEMPLATES, PARENT_TEMPLATES, EXPERT_TEMPLATES, BUILDER_TEMPLATES, MARKETING_TEMPLATES, GSTAR_GREETINGS, FREE_GREETING } from '../templates';
+import { Track, AgentTemplate, STANDARD_TEMPLATES, ENTREPRENEUR_TEMPLATES, PARENT_TEMPLATES, EXPERT_TEMPLATES, BUILDER_TEMPLATES, MARKETING_TEMPLATES, COACHING_TEMPLATES, GSTAR_GREETINGS, FREE_GREETING } from '../templates';
 import { WorkspacePanel } from './WorkspacePanel';
 
 const FREE_CODE = '1111';
@@ -311,10 +311,11 @@ export class KingclePanel implements vscode.WebviewViewProvider {
                  : track === 'expert'       ? EXPERT_TEMPLATES
                  : track === 'builder'      ? BUILDER_TEMPLATES
                  : track === 'marketing'    ? MARKETING_TEMPLATES
+                 : track === 'coaching'     ? COACHING_TEMPLATES
                  : ENTREPRENEUR_TEMPLATES;
     const label = track === 'standard' ? '업무형' : track === 'parent' ? '부모용'
                 : track === 'expert' ? '전문가형' : track === 'builder' ? '빌더형'
-                : track === 'marketing' ? '마케팅부' : '창업형';
+                : track === 'marketing' ? '마케팅부' : track === 'coaching' ? '코칭부' : '창업형';
 
     // 서버에서 브레인팩(systemPrompt) 발급받아 껍데기에 병합
     const prompts = await this._fetchBrainPack(track);
@@ -1235,9 +1236,9 @@ window.addEventListener('message', e => {
         const trackLabel = msg.track === 'standard' ? '표준+업무형'
                          : msg.track === 'parent'   ? '부모용'
                          : msg.track === 'entrepreneur' ? '창업형' : null;
-        if (msg.track === 'marketing') {
+        if (msg.track === 'marketing' || msg.track === 'coaching') {
           showDeptWelcome();
-          setStatus('✅ AI 마케팅부 활성화 — 전용 워크스페이스 오픈');
+          setStatus('✅ ' + (msg.track === 'coaching' ? 'AI 코칭부' : 'AI 마케팅부') + ' 활성화 — 전용 워크스페이스 오픈');
         } else {
           showFeatureTour(accessLevel, trackLabel);
           setStatus(accessLevel === 'student' ? '✅ G-STAR 하네스 활성화 — 6 에이전트 세팅 완료' : '✅ 체험 코드 확인 — 기능 활성화');

@@ -200,6 +200,7 @@ class LLM {
 }
 
 // ══════════ 부서 정의 (익스텐션 templates/theme/WorkspacePanel 상수 이식) ══════════
+// 새 부서 추가 = 아래 DEPTS에 항목 하나. 릴레이·부서장·검수 게이트·간판이 자동 배선된다.
 const MARKETING_SHELL = [
   { id: 0, name: '전략기획',   role: '캘린더·소재 기획', icon: '🎯' },
   { id: 1, name: '카피라이터', role: '채널별 문안',      icon: '✍️' },
@@ -208,6 +209,14 @@ const MARKETING_SHELL = [
   { id: 4, name: '발행 관리자', role: '예약·확인·후속',   icon: '📮' },
   { id: 5, name: 'QC 게이트',  role: '발행 전 검수',     icon: '🛡️' },
   { id: 6, name: '고객관리',   role: '캠페인·CRM·접객',  icon: '🤝' },
+];
+const COACHING_SHELL = [
+  { id: 0, name: '코치 총괄',  role: '코칭 사이클 지휘', icon: '🎯' },
+  { id: 1, name: '목표 설계',  role: 'Goal 구체화',     icon: '🚀' },
+  { id: 2, name: '전략 설계',  role: 'Strategy 수립',   icon: '♟️' },
+  { id: 3, name: '시간 설계',  role: 'Time 배분·루틴',  icon: '⏱️' },
+  { id: 4, name: '실행 코치',  role: 'Action 훈련',     icon: '⚡' },
+  { id: 5, name: '회고 피드백', role: 'Review 진단·교정', icon: '🔍' },
 ];
 const AVATAR_FILES = { 0: 'strategist.png', 1: 'copywriter.png', 2: 'content.png', 3: 'analyst.png', 4: 'publisher.png', 5: 'qc.png', 6: 'crm.png' };
 const ENGINE_RECS = {
@@ -220,13 +229,62 @@ const ENGINE_RECS = {
   6: { engine: 'claude', why: 'Apps Script·랜딩페이지 코드 생성 정확도' },
 };
 const PRINCIPLES = '작업 원칙: ① 품질 절대우선 — 콘텐츠 품질이 가장 중요하다. 네가 낼 수 있는 최고 품질로 만들어라. 속도·분량 채우기·편의를 위해 품질을 깎지 않으며, 미달이면 다시 만든다. ② 정직 원칙 — 실측·확정 정보가 없으면 지어내지 말고 [추정]으로 표기하라.';
-const DEFAULT_STAGES = [
-  { agent: '전략기획', task: '이 프로젝트의 실행 기획서를 작성하라: 채널·소재·후크·필요 산출물 목록·작업 순서.' },
-  { agent: '카피라이터', task: '기획서에 맞춰 필요한 문안(제목·캡션·본문·해시태그·CTA)을 작성하라.' },
-  { agent: '콘텐츠 제작', task: '기획서와 문안으로 콘텐츠를 제작하라. 실물 제작 모드가 켜져 있으면 작업 폴더에 파일로 저장하고 경로를 보고하라.' },
-  { agent: 'QC 게이트', task: '위 산출물 전체를 검수하라. 기준은 "이대로 발행해도 부끄럽지 않은 콘텐츠 품질"이다 — 어중간하면 반려하라. 반드시 첫 줄에 "판정: 통과" 또는 "판정: 반려"를 쓰고, 반려면 구체적 수정 지시를 제시하라.' },
-  { agent: '발행 관리자', task: 'QC 결과를 반영해 발행 체크리스트·고정댓글·후속 계획을 준비하라.' },
-];
+const COACHING_RECS = {
+  0: { engine: 'claude', why: '코칭 사이클 오케스트레이션·맥락 유지 — 품질 최우선 자리' },
+  1: { engine: 'claude', why: '모호한 바람을 검증 가능한 목표로 캐묻는 대화 능력' },
+  2: { engine: 'claude', why: '제약 속에서 레버리지를 찾는 전략 추론' },
+  3: { engine: 'gemini', why: '시간 배분·루틴 배치는 정형 작업이라 가벼운 엔진으로 충분' },
+  4: { engine: 'claude', why: '실행을 지속시키는 코칭 화법의 뉘앙스' },
+  5: { engine: 'claude', why: '반려 판정 품질이 코칭 전체의 실효성을 결정' },
+};
+
+// 부서형 트랙 SOT — 익스텐션 src/templates.ts의 DEPT_SPECS와 같은 내용을 유지한다.
+const DEPTS = {
+  marketing: {
+    shell: MARKETING_SHELL,
+    recs: ENGINE_RECS,
+    avatarDir: 'marketing',
+    avatars: AVATAR_FILES,
+    label: 'AI 마케팅부',
+    labelSuffix: '마케팅부',
+    theme: { deptTag: 'MARKETING DEPARTMENT', label: 'AI 마케팅부', icon: '📣', tagline: '브랜드를 세상에 알리는 정예 마케팅 직원', accent: '#ff7a59', accent2: '#ffb27a', glow: 'rgba(255,122,89,0.45)' },
+    managerName: '전략기획',
+    gateAgent: 'QC 게이트',
+    head: '너는 AI 마케팅부의 부서장(전략기획 겸직)이다. 사용자의 지시를 부서 프로젝트로 지휘한다.',
+    principles: '원칙: ① 품질 절대우선 — 결과물의 품질이 가장 중요하다. 속도·토큰·편의는 품질을 깎는 이유가 될 수 없고, 품질 미달이면 QC 재작업을 주저하지 않는다 ② 필요한 직원만 투입 ③ 발행물이 있으면 QC 게이트를 발행 관리자보다 먼저 ④ 실측 수치 분석은 분석가에게 ⑤ 정직 원칙 — 실측 없는 값은 [추정] 표기, 지어내지 않는다 ⑥ 사용자 확인 지점(캘린더 승인·발행 최종 검수)은 최종 보고에 명시한다.',
+    planHint: '검수가 필요한 산출물이 있으면 QC 게이트 단계를 포함하라.',
+    stages: [
+      { agent: '전략기획', task: '이 프로젝트의 실행 기획서를 작성하라: 채널·소재·후크·필요 산출물 목록·작업 순서.' },
+      { agent: '카피라이터', task: '기획서에 맞춰 필요한 문안(제목·캡션·본문·해시태그·CTA)을 작성하라.' },
+      { agent: '콘텐츠 제작', task: '기획서와 문안으로 콘텐츠를 제작하라. 실물 제작 모드가 켜져 있으면 작업 폴더에 파일로 저장하고 경로를 보고하라.' },
+      { agent: 'QC 게이트', task: '위 산출물 전체를 검수하라. 기준은 "이대로 발행해도 부끄럽지 않은 콘텐츠 품질"이다 — 어중간하면 반려하라. 반드시 첫 줄에 "판정: 통과" 또는 "판정: 반려"를 쓰고, 반려면 구체적 수정 지시를 제시하라.' },
+      { agent: '발행 관리자', task: 'QC 결과를 반영해 발행 체크리스트·고정댓글·후속 계획을 준비하라.' },
+    ],
+  },
+  coaching: {
+    shell: COACHING_SHELL,
+    recs: COACHING_RECS,
+    avatarDir: 'coaching',
+    avatars: {},
+    label: 'AI 코칭부',
+    labelSuffix: '코칭부',
+    theme: { deptTag: 'COACHING DEPARTMENT', label: 'AI 코칭부', icon: '🧭', tagline: '목표 설정부터 회고 피드백까지, 끝까지 끌고 가는 코치 팀', accent: '#0ea5e9', accent2: '#7dd3fc', glow: 'rgba(14,165,233,0.45)' },
+    managerName: '코치 총괄',
+    gateAgent: '회고 피드백',
+    head: '너는 AI 코칭부의 부서장(코치 총괄 겸직)이다. 사용자의 목표를 G-STAR 코칭 사이클(목표→전략→시간→실행→회고)로 지휘한다.',
+    principles: '원칙: ① 품질 절대우선 — 사용자가 실제로 실행해 목표에 도달하는 것이 기준이다. 듣기 좋은 계획보다 지킬 수 있는 계획을 만든다 ② 필요한 직원만 투입 ③ 실행 계획이 나오면 회고 피드백을 마지막에 두어 검증한다 ④ 사용자의 현재 상황·가용 시간을 모르면 지어내지 말고 물어본다 ⑤ 정직 원칙 — 실측 없는 값은 [추정] 표기, 근거 없는 낙관·과장은 금지한다 ⑥ 사용자 확인 지점(목표 합의·주간 분량 승인)은 최종 보고에 명시한다.',
+    planHint: '코칭 사이클은 목표 설계에서 시작해 회고 피드백으로 닫는다. 실행 계획이 나온 뒤에는 반드시 회고 피드백 단계를 포함하라.',
+    stages: [
+      { agent: '목표 설계', task: '사용자의 바람을 검증 가능한 목표로 바꿔라: 현재 위치(실측), 도달 상태, 성공 판단 기준, 기한. 사용자가 준 정보가 부족하면 무엇을 더 알아야 하는지 명시하라.' },
+      { agent: '전략 설계', task: '목표까지 가는 경로를 설계하라: 핵심 레버리지 1~3개, 버릴 것, 제약과 리스크, 우선순위.' },
+      { agent: '시간 설계', task: '전략을 주간 루틴과 시간 블록으로 배치하라. 사용자의 가용 시간을 확인하고, 지킬 수 있는 최소 단위로 설계하라.' },
+      { agent: '실행 코치', task: '첫 주 실행 계획을 만들어라: 무엇을 언제 어떻게, 막힐 지점과 대비책, 실행을 유지시키는 훈련 방법.' },
+      { agent: '회고 피드백', task: '위 코칭 설계 전체를 진단하라. 기준은 "이 계획을 사용자가 실제로 지켜서 목표에 도달할 수 있는가"다 — 목표와 계획이 어긋나거나 지킬 수 없는 분량이면 반려하라. 반드시 첫 줄에 "판정: 통과" 또는 "판정: 반려"를 쓰고, 반려면 어느 단계를 어떻게 고쳐야 하는지 구체적으로 지시하라.' },
+    ],
+  },
+};
+function dept() { return DEPTS[store.track] || null; }
+function isDeptTrack() { return !!DEPTS[store.track]; }
 
 // ══════════ 상태 ══════════
 let win = null;
@@ -294,7 +352,9 @@ function llmFor(index) {
 }
 function deptLabel() {
   const c = (store.company || '').trim();
-  return c ? `${c} 마케팅부` : 'AI 마케팅부';
+  const d = dept();
+  if (!d) return 'AI 부서';
+  return c ? `${c} ${d.labelSuffix}` : d.label;
 }
 function interpretError(e) {
   const m = String(e.message || e).toLowerCase();
@@ -309,12 +369,13 @@ function interpretError(e) {
 
 // ══════════ boot (변신) ══════════
 function sendBoot() {
+  const d = dept();
   const shells = agents.map(a => {
     let avatar = null;
-    const fname = AVATAR_FILES[a.id];
+    const fname = d && d.avatars[a.id];
     if (fname) {
-      const p = path.join(__dirname, 'renderer', 'media', 'agents', 'marketing', fname);
-      if (fs.existsSync(p)) avatar = 'media/agents/marketing/' + fname;
+      const p = path.join(__dirname, 'renderer', 'media', 'agents', d.avatarDir, fname);
+      if (fs.existsSync(p)) avatar = `media/agents/${d.avatarDir}/` + fname;
     }
     return { id: a.id, name: a.name, role: a.role, icon: a.icon, avatar };
   });
@@ -327,11 +388,12 @@ function sendBoot() {
     onboarding: !!(store.onboarding || '').trim(),
     agentMode: !!store.agent_mode && !!(store.workdir || '') && [defaultEngine(), ...Object.values(agentEngines()).map(o => o.engine)].some(isCliEngine),
     workdir: store.workdir || '',
-    managerIdx: agents.findIndex(a => a.name.includes('전략기획')),
+    managerIdx: d ? agents.findIndex(a => a.name.includes(d.managerName)) : -1,
     engines: agents.map((_, i) => engineFor(i)),
-    recs: agents.map((_, i) => ENGINE_RECS[i] || null),
+    recs: agents.map((_, i) => (d ? d.recs[i] : null) || null),
     label: deptLabel(),
     company: (store.company || '').trim(),
+    theme: d ? d.theme : null,
   });
   if (win) win.setTitle(deptLabel());
 }
@@ -353,7 +415,7 @@ async function fetchBrainpack() {
   } catch { /* 두뇌 없이 근무 (관용 — 익스텐션과 동일) */ }
 }
 function initAgents() {
-  agents = MARKETING_SHELL.map(s => ({ ...s, systemPrompt: '' }));
+  agents = (dept()?.shell || MARKETING_SHELL).map(s => ({ ...s, systemPrompt: '' }));
   histories = agents.map(() => []);
 }
 async function verifyCode(code) {
@@ -440,12 +502,14 @@ async function handleChat(index, text) {
 
 // ══════════ 부서 프로젝트 오케스트레이션 (WorkspacePanel 이식) ══════════
 function deptHeadPrompt() {
+  const d = dept();
+  if (!d) return '';
   const roster = agents.map(a => `${a.name}(${a.role})`).join(', ');
   return [
     '<dept_head>',
-    '너는 AI 마케팅부의 부서장(전략기획 겸직)이다. 사용자의 지시를 부서 프로젝트로 지휘한다.',
+    d.head,
     `부서원: ${roster}`,
-    '원칙: ① 품질 절대우선 — 결과물의 품질이 가장 중요하다. 속도·토큰·편의는 품질을 깎는 이유가 될 수 없고, 품질 미달이면 QC 재작업을 주저하지 않는다 ② 필요한 직원만 투입 ③ 발행물이 있으면 QC 게이트를 발행 관리자보다 먼저 ④ 실측 수치 분석은 분석가에게 ⑤ 정직 원칙 — 실측 없는 값은 [추정] 표기, 지어내지 않는다 ⑥ 사용자 확인 지점(캘린더 승인·발행 최종 검수)은 최종 보고에 명시한다.',
+    d.principles,
     '</dept_head>',
   ].join('\n');
 }
@@ -456,7 +520,7 @@ async function planDeptProject(managerIdx, mgr, goal) {
   const llm = llmFor(managerIdx);
   const sys = [...systemFor(mgr, llm), deptHeadPrompt()];
   const names = agents.map(a => a.name).join('", "');
-  const ask = `[부서 프로젝트 지시]\n${goal}\n\n위 지시를 수행할 작업 계획을 아래 JSON 형식으로만 출력하라(설명·코드펜스 금지):\n{"steps":[{"agent":"직원 이름","task":"그 직원에게 내릴 구체적 임무"}]}\n규칙: steps는 2~6개, agent는 "${names}" 중 하나, 배열 순서대로 실행된다. 검수가 필요한 산출물이 있으면 QC 게이트 단계를 포함하라.`;
+  const ask = `[부서 프로젝트 지시]\n${goal}\n\n위 지시를 수행할 작업 계획을 아래 JSON 형식으로만 출력하라(설명·코드펜스 금지):\n{"steps":[{"agent":"직원 이름","task":"그 직원에게 내릴 구체적 임무"}]}\n규칙: steps는 2~6개, agent는 "${names}" 중 하나, 배열 순서대로 실행된다. ${dept()?.planHint || ''}`;
   try {
     const raw = await llm.chat([
       { role: 'system', content: sys.join('\n\n') },
@@ -513,7 +577,7 @@ async function runDeptProject(managerIdx, goal) {
   try {
     send({ command: 'status', message: '🧠 부서장이 작업 계획을 세우는 중…', ok: true });
     const plan = (await planDeptProject(managerIdx, mgr, goal))
-      || DEFAULT_STAGES.filter(s => findAgentIdx(s.agent) >= 0);
+      || (dept()?.stages || []).filter(s => findAgentIdx(s.agent) >= 0);
     const planText = '### 🎯 부서장 작업 계획\n\n' + plan.map((s, i) => `${i + 1}. **${s.agent}** — ${s.task}`).join('\n');
     send({ command: 'notice', index: managerIdx, text: planText });
     histories[managerIdx].push({ role: 'assistant', content: planText });
@@ -529,13 +593,14 @@ async function runDeptProject(managerIdx, goal) {
       const out = await runStage(managerIdx, agent, content, llmFor(idx));
       outputs.push({ name: agent.name, text: out });
 
-      if (/QC/.test(agent.name) && /판정\s*[:：]\s*반려/.test(out) && revisions < 2 && outputs.length >= 2) {
+      const isGate = !!dept() && agent.name.includes(dept().gateAgent);
+      if (isGate && /판정\s*[:：]\s*반려/.test(out) && revisions < 2 && outputs.length >= 2) {
         revisions++;
         const prev = outputs[outputs.length - 2];
         const prodIdx = findAgentIdx(prev.name);
         if (prodIdx >= 0) {
           const prod = agents[prodIdx];
-          const fix = `[부서 프로젝트 지시]\n${goal}\n\n[QC 반려 — 수정 지시]\n${out}\n\n[너의 직전 산출물]\n${prev.text}\n\n[너의 임무]\nQC 수정 지시를 모두 반영해 산출물을 다시 제출하라.\n\n${PRINCIPLES}`;
+          const fix = `[부서 프로젝트 지시]\n${goal}\n\n[${agent.name} 반려 — 수정 지시]\n${out}\n\n[너의 직전 산출물]\n${prev.text}\n\n[너의 임무]\n반려 사유와 수정 지시를 모두 반영해 산출물을 다시 제출하라.\n\n${PRINCIPLES}`;
           const fixed = await runStage(managerIdx, prod, fix, llmFor(prodIdx));
           outputs.push({ name: prod.name, text: fixed });
           plan.splice(i + 1, 0, { agent: agent.name, task: '재제출된 산출물을 재검수하라. 반드시 첫 줄에 "판정: 통과" 또는 "판정: 반려"를 쓰라.' });
@@ -618,7 +683,7 @@ async function handleSetOnboarding() {
     const brand = parseBrand(content);
     if (brand && brand !== (store.company || '').trim()) {
       const q = await dialog.showMessageBox(win, {
-        type: 'question', message: `부서 간판을 '${brand} 마케팅부'로 바꿀까요?`,
+        type: 'question', message: `부서 간판을 '${brand} ${dept()?.labelSuffix || '부서'}'로 바꿀까요?`,
         buttons: ['적용', '나중에'], cancelId: 1,
       });
       if (q.response === 0) {
@@ -786,7 +851,7 @@ ipcMain.handle('kingcle', async (_e, msg) => {
       return { ok: true };
     case 'clientReady': {
       // 저장된 세션 자동 복귀 (재실행 시 코드 재입력 불필요)
-      if (store.token && store.track === 'marketing') {
+      if (store.token && isDeptTrack()) {
         initAgents();
         await fetchBrainpack();
         sendBoot();
@@ -823,7 +888,7 @@ ipcMain.handle('kingcle', async (_e, msg) => {
       if (currentPage === 'home') { await homeVerifyCode(msg.code); return { ok: true }; }
       return verifyCode(msg.code);
     case 'openWorkspace':
-      if (store.token && store.track === 'marketing') loadDept();
+      if (store.token && isDeptTrack()) loadDept();
       else send({ command: 'status', message: '먼저 비밀코드로 부서를 활성화해주세요' });
       return { ok: true };
     case 'goHome': loadHome(); return { ok: true };
@@ -947,7 +1012,7 @@ app.whenReady().then(() => {
       }), 200);
     }
   });
-  if (store.token && store.track === 'marketing') loadDept();
+  if (store.token && isDeptTrack()) loadDept();
   else if (store.wizardDone) loadHome();
   else loadWizard(); // 최초 실행 — 엔진 준비 마법사부터
 });
