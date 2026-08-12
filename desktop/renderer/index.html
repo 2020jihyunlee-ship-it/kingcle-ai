@@ -399,7 +399,7 @@ function renderDashboard(){
     const d = document.createElement('div');
     d.className = 'manager-card';
     d.onclick = ()=>openAgent(mgr._idx);
-    d.innerHTML = '<div class="m-orb">'+faceHtml(mgr)+'</div><div class="m-txt"><div class="m-role">부서장 · '+esc(mgr.role)+'</div><div class="m-name">'+esc(mgr.name)+'</div><div class="m-eng">⚙️ '+engLabel(mgr.engine||engine)+'</div></div><div class="m-cta">팀 조율 지시 →</div>';
+    d.innerHTML = '<div class="m-orb">'+faceHtml(mgr)+'</div><div class="m-txt"><div class="m-role">'+(BOOT.managerTitle||'부서장')+' · '+esc(mgr.role)+'</div><div class="m-name">'+esc(mgr.name)+'</div><div class="m-eng">⚙️ '+engLabel(mgr.engine||engine)+'</div></div><div class="m-cta">팀 조율 지시 →</div>';
     mSlot.appendChild(d);
     document.getElementById('teamLabel').style.display = '';
   } else {

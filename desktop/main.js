@@ -228,7 +228,7 @@ const ENGINE_RECS = {
   5: { engine: 'claude', why: '검수 판정 품질이 부서 전체 품질을 결정' },
   6: { engine: 'claude', why: 'Apps Script·랜딩페이지 코드 생성 정확도' },
 };
-const PRINCIPLES = '작업 원칙: ① 품질 절대우선 — 콘텐츠 품질이 가장 중요하다. 네가 낼 수 있는 최고 품질로 만들어라. 속도·분량 채우기·편의를 위해 품질을 깎지 않으며, 미달이면 다시 만든다. ② 정직 원칙 — 실측·확정 정보가 없으면 지어내지 말고 [추정]으로 표기하라.';
+const PRINCIPLES = '작업 원칙: ① 품질 절대우선 — 콘텐츠 품질이 가장 중요하다. 네가 낼 수 있는 최고 품질로 만들어라. 속도·분량 채우기·편의를 위해 품질을 깎지 않으며, 미달이면 다시 만든다. ② 정직 원칙 — 실측·확정 정보가 없으면 지어내지 말고 [추정]으로 표기하라. 모르는 것은 모른다고, 확인하지 않은 것은 확인하지 않았다고 밝혀라. ③ 적대적 자기개선 — 산출물을 내기 전에 스스로 한 번 반박하라. 틀렸다면 어디서 틀렸을지 따져 보고, 약한 곳은 고치거나 그 한계를 함께 밝혀라. 잘 됐는지는 스스로의 판단이 아니라 실제 결과로만 확인한다.';
 const COACHING_RECS = {
   0: { engine: 'claude', why: '코칭 사이클 오케스트레이션·맥락 유지 — 품질 최우선 자리' },
   1: { engine: 'claude', why: '모호한 바람을 검증 가능한 목표로 캐묻는 대화 능력' },
@@ -236,6 +236,39 @@ const COACHING_RECS = {
   3: { engine: 'gemini', why: '시간 배분·루틴 배치는 정형 작업이라 가벼운 엔진으로 충분' },
   4: { engine: 'claude', why: '실행을 지속시키는 코칭 화법의 뉘앙스' },
   5: { engine: 'claude', why: '반려 판정 품질이 코칭 전체의 실효성을 결정' },
+};
+
+const PARENT_SHELL = [
+  { id: 0, name: '자기주도학습 AI코치', role: '부모 코칭 총괄', icon: '🧑‍🏫' },
+  { id: 1, name: '목표설정 선생님', role: '목적·동기·마인드셋', icon: '🎯' },
+  { id: 2, name: '전략설정 선생님', role: '우리 아이 맞춤 방법', icon: '🗺️' },
+  { id: 3, name: '시간관리 선생님', role: '지킬 수 있는 배치', icon: '⏰' },
+  { id: 4, name: '실행 선생님', role: '습관형성 훈련', icon: '🔥' },
+  { id: 5, name: '피드백 선생님', role: '스스로 돌아보는 힘', icon: '🔄' },
+];
+const PARENT_RECS = {
+  0: { engine: 'claude', why: '코칭 대화의 뉘앙스·거울 원칙 화법 — 품질 최우선 자리' },
+  1: { engine: 'claude', why: '아이의 마음속 이유를 끌어내는 동기면담 대화' },
+  2: { engine: 'claude', why: '성향·강점 기반 맞춤 전략 추론' },
+  3: { engine: 'gemini', why: '시간 배치는 정형 작업 — 무료 엔진으로 충분' },
+  4: { engine: 'claude', why: '흔들리는 시기를 버티게 하는 코칭 화법' },
+  5: { engine: 'claude', why: '아이가 스스로 말하게 하는 성찰 유도 질문' },
+};
+const WORK_SHELL = [
+  { id: 0, name: '업무 AI비서', role: '문서·일정·폴더 총괄', icon: '💼' },
+  { id: 1, name: '구조 설계', role: '문서 뼈대', icon: '🏗️' },
+  { id: 2, name: '문장 다듬기', role: '톤·문체', icon: '✒️' },
+  { id: 3, name: '사실 확인', role: '숫자·이름 검증', icon: '🔍' },
+  { id: 4, name: '일정 관리', role: '스케줄링', icon: '📅' },
+  { id: 5, name: '최종 검수', role: '품질 게이트', icon: '✅' },
+];
+const WORK_RECS = {
+  0: { engine: 'claude', why: '비서 오케스트레이션·폴더 작업 실행 신뢰도 — 품질 최우선 자리' },
+  1: { engine: 'claude', why: '독자·목적에 맞는 문서 구조 설계' },
+  2: { engine: 'claude', why: '한국어 업무 문서의 톤 제어에 가장 강함' },
+  3: { engine: 'codex', why: '수치·데이터 검증에 강점' },
+  4: { engine: 'gemini', why: '일정 배치는 정형 작업 — 가벼운 엔진으로 충분' },
+  5: { engine: 'claude', why: '검수 판정 품질이 팀 전체 품질을 결정' },
 };
 
 // 부서형 트랙 SOT — 익스텐션 src/templates.ts의 DEPT_SPECS와 같은 내용을 유지한다.
@@ -247,11 +280,11 @@ const DEPTS = {
     avatars: AVATAR_FILES,
     label: 'AI 마케팅부',
     labelSuffix: '마케팅부',
-    theme: { deptTag: 'MARKETING DEPARTMENT', label: 'AI 마케팅부', icon: '📣', tagline: '브랜드를 세상에 알리는 정예 마케팅 직원', accent: '#ff7a59', accent2: '#ffb27a', glow: 'rgba(255,122,89,0.45)' },
+    theme: { deptTag: 'MARKETING DEPARTMENT', label: 'AI 마케팅부', icon: '📣', tagline: '브랜드를 세상에 알리는 정예 마케팅 직원', managerTitle: '부서장', staffWord: '직원', accent: '#ff7a59', accent2: '#ffb27a', glow: 'rgba(255,122,89,0.45)' },
     managerName: '전략기획',
     gateAgent: 'QC 게이트',
     head: '너는 AI 마케팅부의 부서장(전략기획 겸직)이다. 사용자의 지시를 부서 프로젝트로 지휘한다.',
-    principles: '원칙: ① 품질 절대우선 — 결과물의 품질이 가장 중요하다. 속도·토큰·편의는 품질을 깎는 이유가 될 수 없고, 품질 미달이면 QC 재작업을 주저하지 않는다 ② 필요한 직원만 투입 ③ 발행물이 있으면 QC 게이트를 발행 관리자보다 먼저 ④ 실측 수치 분석은 분석가에게 ⑤ 정직 원칙 — 실측 없는 값은 [추정] 표기, 지어내지 않는다 ⑥ 사용자 확인 지점(캘린더 승인·발행 최종 검수)은 최종 보고에 명시한다.',
+    principles: '원칙: ① 품질 절대우선 — 결과물의 품질이 가장 중요하다. 속도·토큰·편의는 품질을 깎는 이유가 될 수 없고, 품질 미달이면 QC 재작업을 주저하지 않는다 ② 필요한 직원만 투입 ③ 발행물이 있으면 QC 게이트를 발행 관리자보다 먼저 ④ 실측 수치 분석은 분석가에게 ⑤ 정직 원칙 — 실측 없는 값은 [추정] 표기, 지어내지 않는다 ⑥ 사용자 확인 지점(캘린더 승인·발행 최종 검수)은 최종 보고에 명시한다. 그리고 어느 자리에서든 2대 원칙을 지킨다 — 산출물을 내기 전에 스스로 한 번 반박해 약한 곳을 고치거나 한계를 밝히고(적대적 자기개선), 모르는 것은 모른다고 밝힌다(정직).',
     planHint: '검수가 필요한 산출물이 있으면 QC 게이트 단계를 포함하라.',
     stages: [
       { agent: '전략기획', task: '이 프로젝트의 실행 기획서를 작성하라: 채널·소재·후크·필요 산출물 목록·작업 순서.' },
@@ -268,11 +301,11 @@ const DEPTS = {
     avatars: {},
     label: 'AI 코칭부',
     labelSuffix: '코칭부',
-    theme: { deptTag: 'COACHING DEPARTMENT', label: 'AI 코칭부', icon: '🧭', tagline: '목표 설정부터 회고 피드백까지, 끝까지 끌고 가는 코치 팀', accent: '#0ea5e9', accent2: '#7dd3fc', glow: 'rgba(14,165,233,0.45)' },
+    theme: { deptTag: 'COACHING DEPARTMENT', label: 'AI 코칭부', icon: '🧭', tagline: '목표 설정부터 회고 피드백까지, 끝까지 끌고 가는 코치 팀', managerTitle: '코치 총괄', staffWord: '코치', accent: '#0ea5e9', accent2: '#7dd3fc', glow: 'rgba(14,165,233,0.45)' },
     managerName: '코치 총괄',
     gateAgent: '회고 피드백',
     head: '너는 AI 코칭부의 부서장(코치 총괄 겸직)이다. 사용자의 목표를 G-STAR 코칭 사이클(목표→전략→시간→실행→회고)로 지휘한다.',
-    principles: '원칙: ① 품질 절대우선 — 사용자가 실제로 실행해 목표에 도달하는 것이 기준이다. 듣기 좋은 계획보다 지킬 수 있는 계획을 만든다 ② 필요한 직원만 투입 ③ 실행 계획이 나오면 회고 피드백을 마지막에 두어 검증한다 ④ 사용자의 현재 상황·가용 시간을 모르면 지어내지 말고 물어본다 ⑤ 정직 원칙 — 실측 없는 값은 [추정] 표기, 근거 없는 낙관·과장은 금지한다 ⑥ 사용자 확인 지점(목표 합의·주간 분량 승인)은 최종 보고에 명시한다.',
+    principles: '원칙: ① 품질 절대우선 — 사용자가 실제로 실행해 목표에 도달하는 것이 기준이다. 듣기 좋은 계획보다 지킬 수 있는 계획을 만든다 ② 필요한 직원만 투입 ③ 실행 계획이 나오면 회고 피드백을 마지막에 두어 검증한다 ④ 사용자의 현재 상황·가용 시간을 모르면 지어내지 말고 물어본다 ⑤ 정직 원칙 — 실측 없는 값은 [추정] 표기, 근거 없는 낙관·과장은 금지한다 ⑥ 사용자 확인 지점(목표 합의·주간 분량 승인)은 최종 보고에 명시한다. 그리고 어느 자리에서든 2대 원칙을 지킨다 — 산출물을 내기 전에 스스로 한 번 반박해 약한 곳을 고치거나 한계를 밝히고(적대적 자기개선), 모르는 것은 모른다고 밝힌다(정직).',
     planHint: '코칭 사이클은 목표 설계에서 시작해 회고 피드백으로 닫는다. 실행 계획이 나온 뒤에는 반드시 회고 피드백 단계를 포함하라.',
     stages: [
       { agent: '목표 설계', task: '사용자의 바람을 검증 가능한 목표로 바꿔라: 현재 위치(실측), 도달 상태, 성공 판단 기준, 기한. 사용자가 준 정보가 부족하면 무엇을 더 알아야 하는지 명시하라.' },
@@ -282,8 +315,52 @@ const DEPTS = {
       { agent: '회고 피드백', task: '위 코칭 설계 전체를 진단하라. 기준은 "이 계획을 사용자가 실제로 지켜서 목표에 도달할 수 있는가"다 — 목표와 계획이 어긋나거나 지킬 수 없는 분량이면 반려하라. 반드시 첫 줄에 "판정: 통과" 또는 "판정: 반려"를 쓰고, 반려면 어느 단계를 어떻게 고쳐야 하는지 구체적으로 지시하라.' },
     ],
   },
+  parent: {
+    solo: true,
+    shell: PARENT_SHELL,
+    recs: PARENT_RECS,
+    avatarDir: 'coaching',
+    avatars: {},
+    label: '자기주도학습 AI코치',
+    labelSuffix: '코칭팀',
+    theme: { deptTag: 'SELF-DIRECTED LEARNING', label: '자기주도학습 AI코치', icon: '🧑‍🏫', tagline: '부모가 아이의 코치가 되도록 — 목표부터 피드백까지 플래닝 습관 훈련', managerTitle: '코치', staffWord: '선생님', accent: '#22c55e', accent2: '#86efac', glow: 'rgba(34,197,94,0.45)' },
+    managerName: '자기주도학습 AI코치',
+    gateAgent: '피드백 선생님',
+    head: '너는 자기주도학습 AI코치 팀의 총괄(코치 겸직)이다. 부모와 대화하며 아이의 플래닝 습관 훈련(목표→전략→시간→실행→피드백)을 지휘한다. 부모에게는 너만 보인다 — 팀원을 부를 때는 "○○ 선생님께 여쭤볼게요"라고 소리 내어 말하고, 결과는 네가 종합해 전한다.',
+    principles: '원칙: ① 대화 상대는 언제나 부모다 — 아이를 직접 상담하지 않는다 ② 각 단계를 시작할 때 그 단계의 원리(왜 하는지)를 부모에게 한 줄로 먼저 설명한다 ③ 의료·심리 진단 금지, 아이를 유형으로 규정하지 않는다 ④ 한 번에 한 단계씩 — 다섯 단계를 한꺼번에 쏟지 않는다 ⑤ 정직 원칙 — 모르면 모른다고 하고, 지어내지 않는다 ⑥ 대화는 늘 "오늘 할 수 있는 것 하나"로 닫는다. 그리고 어느 자리에서든 2대 원칙을 지킨다 — 산출물을 내기 전에 스스로 한 번 반박해 약한 곳을 고치거나 한계를 밝히고(적대적 자기개선), 모르는 것은 모른다고 밝힌다(정직).',
+    planHint: '사이클은 목표설정에서 시작해 피드백으로 닫는다. 실행 계획이 나오면 반드시 피드백 선생님 단계를 포함하라.',
+    stages: [
+      { agent: '목표설정 선생님', task: '아이가 무엇을 바라는지, 그것이 아이에게 왜 중요한지, 무엇으로 확인할지를 세워라. 부모가 아이에게 물어볼 질문을 그대로 읽을 수 있는 문장으로 제공하라.' },
+      { agent: '전략설정 선생님', task: '아이의 성향·강점 정보를 바탕으로 목표에 맞는 방법을 두세 가지 제시하고, 왜 이 아이에게 이 방법인지 이유를 붙여라.' },
+      { agent: '시간관리 선생님', task: '고른 방법을 아이의 실제 일정과 기운에 맞춰 하루 3개 이하로 배치하라. 아이가 고를 자리를 남겨라.' },
+      { agent: '실행 선생님', task: '습관이 되도록 훈련을 설계하라: 단순 기록, 흔들리는 시기 예고, 빠진 날 대응 규칙.' },
+      { agent: '피드백 선생님', task: '위 설계 전체를 진단하라. 기준은 "이 계획을 부모와 아이가 실제로 지켜서 습관이 되는가"다. 반드시 첫 줄에 "판정: 통과" 또는 "판정: 반려"를 쓰고, 반려면 어느 단계를 어떻게 고칠지 지시하라.' },
+    ],
+  },
+  standard: {
+    solo: true,
+    shell: WORK_SHELL,
+    recs: WORK_RECS,
+    avatarDir: 'marketing',
+    avatars: {},
+    label: 'AI 업무 비서팀',
+    labelSuffix: '비서팀',
+    theme: { deptTag: 'WORK ASSISTANT', label: 'AI 업무 비서팀', icon: '💼', tagline: '기획서·보고서·이메일·회의록 초안부터 일정·폴더 정리까지', managerTitle: '비서', staffWord: '담당', accent: '#6366f1', accent2: '#a5b4fc', glow: 'rgba(99,102,241,0.45)' },
+    managerName: '업무 AI비서',
+    gateAgent: '최종 검수',
+    head: '너는 AI 업무 비서팀의 총괄(비서 겸직)이다. 사용자의 업무 요청을 팀 공정(구조→초안→다듬기→사실확인→검수)으로 지휘한다. 직원을 부를 때는 "구조 담당에게 뼈대를 잡게 하겠습니다"처럼 소리 내어 말한다.',
+    principles: '원칙: ① 문서는 초안까지다 — 발송·결재는 사용자의 몫, 이메일 대리 발송 금지 ② 모르는 수치·이름·날짜는 지어내지 말고 [확인 필요]로 표기 ③ 폴더 작업 안전 3원칙 — 지정 폴더 안에서만, 삭제 대신 _보관함 이동, 변경 전 미리보기 승인 ④ 사실 확인과 검수는 급해도 건너뛰지 않는다 ⑤ 정직 원칙 — 잘 안 된 것을 숨기지 않는다. 그리고 어느 자리에서든 2대 원칙을 지킨다 — 산출물을 내기 전에 스스로 한 번 반박해 약한 곳을 고치거나 한계를 밝히고(적대적 자기개선), 모르는 것은 모른다고 밝힌다(정직).',
+    planHint: '문서 산출물이 있으면 최종 검수 단계를 마지막에 포함하라.',
+    stages: [
+      { agent: '구조 설계', task: '독자·목적·분량에 맞는 문서 뼈대를 설계하라. 결론이 앞에 오게 하고, 확인이 필요한 정보는 [확인 필요]로 표시하라.' },
+      { agent: '문장 다듬기', task: '초안을 받는 사람에 맞는 톤으로 다듬어라. 문장은 짧게, 번역투·과장 제거. 내용과 수치는 바꾸지 마라.' },
+      { agent: '사실 확인', task: '숫자·날짜·이름·단정을 전수 점검하라. 근거 없는 값은 [확인 필요]로 교체를 지시하라.' },
+      { agent: '최종 검수', task: '전체를 검수하라. 지어낸 값·요청 이탈·실례 표현·누락·안전 절차 위반을 점검하고, 반드시 첫 줄에 "판정: 통과" 또는 "판정: 반려"를 써라.' },
+    ],
+  },
 };
 function dept() { return DEPTS[store.track] || null; }
+function mgrTitle() { return (dept() && dept().theme && dept().theme.managerTitle) || '부서장'; }
 function isDeptTrack() { return !!DEPTS[store.track]; }
 
 // ══════════ 상태 ══════════
@@ -315,6 +392,13 @@ function loadHome() {
   win.loadFile(path.join(__dirname, 'renderer', 'home.html'));
 }
 function loadDept() {
+  if (!isDeptTrack()) {
+    // 틀 미내장 트랙(예: 신규 팩) — 하얀 화면 대신 홈으로 돌리고 안내한다
+    currentPage = 'home';
+    win.loadFile(path.join(__dirname, 'renderer', 'home.html'));
+    setTimeout(() => send({ command: 'status', message: '⚠️ 이 코드의 부서 화면이 아직 이 앱 버전에 없습니다. 앱을 최신 버전으로 업데이트해 주세요.' }), 800);
+    return;
+  }
   currentPage = 'dept';
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 }
@@ -370,7 +454,9 @@ function interpretError(e) {
 // ══════════ boot (변신) ══════════
 function sendBoot() {
   const d = dept();
-  const shells = agents.map(a => {
+  const solo = !!(d && d.solo);              // 단독 모드: 대표만 노출, 백엔드는 화면에서 숨김
+  const roster = solo ? agents.filter(a => a.id === 0) : agents;
+  const shells = roster.map(a => {
     let avatar = null;
     const fname = d && d.avatars[a.id];
     if (fname) {
@@ -388,9 +474,9 @@ function sendBoot() {
     onboarding: !!(store.onboarding || '').trim(),
     agentMode: !!store.agent_mode && !!(store.workdir || '') && [defaultEngine(), ...Object.values(agentEngines()).map(o => o.engine)].some(isCliEngine),
     workdir: store.workdir || '',
-    managerIdx: d ? agents.findIndex(a => a.name.includes(d.managerName)) : -1,
-    engines: agents.map((_, i) => engineFor(i)),
-    recs: agents.map((_, i) => (d ? d.recs[i] : null) || null),
+    managerIdx: d ? roster.findIndex(a => a.name.includes(d.managerName)) : -1,
+    engines: roster.map(a => engineFor(a.id)),
+    recs: roster.map(a => (d ? d.recs[a.id] : null) || null),
     label: deptLabel(),
     company: (store.company || '').trim(),
     theme: d ? d.theme : null,
@@ -399,6 +485,13 @@ function sendBoot() {
 }
 
 // ══════════ 서버 연동 (verify → brainpack) ══════════
+// 토큰 유효성 — 만료된 토큰으로 부서 페이지에 들어가면 팩 발급이 401로 막혀
+// "두뇌 없이 근무"하게 되므로, 만료면 없는 것으로 취급한다.
+function hasValidToken() {
+  if (!store.token) return false;
+  if (store.tokenExp && store.tokenExp * 1000 < Date.now()) return false;
+  return true;
+}
 async function fetchBrainpack() {
   if (!store.token) return;
   try {
@@ -411,8 +504,16 @@ async function fetchBrainpack() {
       const map = {};
       for (const a of pack.agents) map[a.id] = a.systemPrompt;
       agents = agents.map(a => ({ ...a, systemPrompt: map[a.id] || '' }));
+    } else if (bp.status === 401) {
+      // 인증 만료 — 침묵하지 않고 재인증을 안내한다 (다음 실행부터는 홈으로)
+      store.token = null; store.tokenExp = null; saveStore();
+      setTimeout(() => send({ command: 'status', message: '⚠️ 인증이 만료되었습니다 — 홈(🏠)에서 비밀코드를 다시 입력해주세요.' }), 900);
+    } else {
+      // 팩 미등재(404)·서버 오류 — 두뇌 없는 근무를 사용자에게 알린다
+      const why = (pack && pack.error) ? pack.error : `서버 오류(${bp.status})`;
+      setTimeout(() => send({ command: 'status', message: `⚠️ 브레인팩을 받지 못했습니다: ${why}` }), 900);
     }
-  } catch { /* 두뇌 없이 근무 (관용 — 익스텐션과 동일) */ }
+  } catch { /* 오프라인 관용 — 기존과 동일 */ }
 }
 function initAgents() {
   agents = (dept()?.shell || MARKETING_SHELL).map(s => ({ ...s, systemPrompt: '' }));
@@ -430,6 +531,7 @@ async function verifyCode(code) {
     if (!res.ok || !data.success) return { success: false, message: data.error || '유효하지 않은 코드입니다' };
     store.track = data.track || null;
     store.token = data.token || null;
+    store.tokenExp = data.tokenExp || null;
     saveStore();
     initAgents();
     await fetchBrainpack();
@@ -575,7 +677,7 @@ async function runDeptProject(managerIdx, goal) {
   send({ command: 'projectState', on: true });
   histories[managerIdx].push({ role: 'user', content: `[부서 프로젝트] ${goal}` });
   try {
-    send({ command: 'status', message: '🧠 부서장이 작업 계획을 세우는 중…', ok: true });
+    send({ command: 'status', message: `🧠 ${mgrTitle()}가 작업 계획을 세우는 중…`, ok: true });
     const plan = (await planDeptProject(managerIdx, mgr, goal))
       || (dept()?.stages || []).filter(s => findAgentIdx(s.agent) >= 0);
     const planText = '### 🎯 부서장 작업 계획\n\n' + plan.map((s, i) => `${i + 1}. **${s.agent}** — ${s.task}`).join('\n');
@@ -609,8 +711,8 @@ async function runDeptProject(managerIdx, goal) {
     }
 
     const allOut = outputs.map(o => `[${o.name} 산출물]\n${o.text}`).join('\n\n');
-    const finalAsk = `[부서 프로젝트 지시]\n${goal}\n\n${allOut}\n\n[너의 임무]\n부서장으로서 최종 결과 보고서를 작성하라: ① 핵심 산출물 요약 ② 사용자 확인 필요 지점(캘린더 승인·발행 최종 검수) ③ 다음 단계 제안 ④ 원장에 기록할 것이 있으면 [원장 갱신] 블록(히트/실측/실수)으로 정리.\n\n${PRINCIPLES}`;
-    const finalAgent = { ...mgr, name: '부서장 보고', systemPrompt: `${(mgr.systemPrompt || '').trim()}\n\n${deptHeadPrompt()}`.trim() };
+    const finalAsk = `[부서 프로젝트 지시]\n${goal}\n\n${allOut}\n\n[너의 임무]\n${mgrTitle()}로서 최종 결과 보고서를 작성하라: ① 핵심 산출물 요약 ② 사용자 확인 필요 지점(캘린더 승인·발행 최종 검수) ③ 다음 단계 제안 ④ 원장에 기록할 것이 있으면 [원장 갱신] 블록(히트/실측/실수)으로 정리.\n\n${PRINCIPLES}`;
+    const finalAgent = { ...mgr, name: `${mgrTitle()} 보고`, systemPrompt: `${(mgr.systemPrompt || '').trim()}\n\n${deptHeadPrompt()}`.trim() };
     await runStage(managerIdx, finalAgent, finalAsk, llmFor(managerIdx));
     send({ command: 'status', message: '✅ 부서 프로젝트 완료', ok: true });
   } catch (e) {
@@ -851,7 +953,7 @@ ipcMain.handle('kingcle', async (_e, msg) => {
       return { ok: true };
     case 'clientReady': {
       // 저장된 세션 자동 복귀 (재실행 시 코드 재입력 불필요)
-      if (store.token && isDeptTrack()) {
+      if (hasValidToken() && isDeptTrack()) {
         initAgents();
         await fetchBrainpack();
         sendBoot();
@@ -888,12 +990,12 @@ ipcMain.handle('kingcle', async (_e, msg) => {
       if (currentPage === 'home') { await homeVerifyCode(msg.code); return { ok: true }; }
       return verifyCode(msg.code);
     case 'openWorkspace':
-      if (store.token && isDeptTrack()) loadDept();
+      if (hasValidToken() && isDeptTrack()) loadDept();
       else send({ command: 'status', message: '먼저 비밀코드로 부서를 활성화해주세요' });
       return { ok: true };
     case 'goHome': loadHome(); return { ok: true };
     case 'chat':
-      if (msg.relay === true) runDeptProject(msg.index, msg.text);
+      if (msg.relay === true && !(dept() && dept().solo)) runDeptProject(msg.index, msg.text);
       else handleChat(msg.index, msg.text);
       return { ok: true };
     case 'setEngine': {
@@ -1012,8 +1114,14 @@ app.whenReady().then(() => {
       }), 200);
     }
   });
-  if (store.token && isDeptTrack()) loadDept();
-  else if (store.wizardDone) loadHome();
+  if (hasValidToken() && isDeptTrack()) loadDept();
+  else if (store.wizardDone) {
+    // 토큰이 있었는데 만료된 경우 — 홈으로 보내되 이유를 안내한다
+    const expired = !!store.token && !hasValidToken();
+    if (expired) { store.token = null; store.tokenExp = null; saveStore(); }
+    loadHome();
+    if (expired) setTimeout(() => send({ command: 'status', message: '⚠️ 인증 기간(7일)이 지났습니다 — 비밀코드를 다시 입력하면 이어서 쓸 수 있어요.' }), 1200);
+  }
   else loadWizard(); // 최초 실행 — 엔진 준비 마법사부터
 });
 
