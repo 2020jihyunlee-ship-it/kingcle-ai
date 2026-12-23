@@ -4,6 +4,7 @@ import { LLMProvider, ChatMessage, EngineType } from '../providers/LLMProvider';
 import { isCliEngine } from '../providers/CliProvider';
 import { AgentTemplate, Track, DeptSpec, deptSpec } from '../templates';
 import { getDeptTheme, DeptTheme } from '../theme';
+import { VoiceInput, VOICE_CSS, micButton, voiceScript } from '../voice/VoiceInput';
 
 // 직원 캐릭터 아바타 파일 매핑 (media/agents/<track>/<file>). agent id 기준.
 // 파일이 없으면 웹뷰에서 이모지로 자동 폴백.
@@ -44,6 +45,7 @@ export class WorkspacePanel {
   public static current: WorkspacePanel | undefined;
 
   private readonly _panel: vscode.WebviewPanel;
+  private _voice = new VoiceInput(m => this._panel.webview.postMessage(m));
   private readonly _context: vscode.ExtensionContext;
   private _llm: LLMProvider;
   private _engine: EngineType;
@@ -150,6 +152,7 @@ export class WorkspacePanel {
 
   private async _handleMessage(msg: { command: string; [key: string]: unknown }) {
     switch (msg.command) {
+      case 'voiceToggle': void this._voice.toggle(); break;
       case 'chat':
         if (msg.relay === true) await this._runDeptProject(msg.index as number, msg.text as string);
         else await this._handleChat(msg.index as number, msg.text as string);
@@ -807,6 +810,11 @@ body{
 @keyframes pulse{0%,100%{opacity:.55; transform:scale(1)} 50%{opacity:1; transform:scale(1.08)}}
 @keyframes blink{0%{opacity:1} 50%{opacity:0}}
 @keyframes bounce{0%,60%,100%{transform:translateY(0); opacity:.5} 30%{transform:translateY(-6px); opacity:1}}
+${VOICE_CSS}
+.composer .mic-btn{width:42px; height:42px; border-radius:13px; background:var(--panel); border:1px solid var(--line); color:var(--muted)}
+.composer .mic-btn:hover{color:var(--txt); border-color:var(--accent)}
+.composer .mic-btn.recording{background:#e5484d; border-color:#e5484d; color:#fff}
+.composer .mic-note{max-width:840px; margin:6px auto 0; color:var(--muted)}
 </style>
 </head>
 <body>
@@ -851,6 +859,7 @@ body{
     <div class="composer-inner">
       <div class="relay-pill" id="relayPill" style="display:none" onclick="toggleRelay()">🏢 부서 릴레이 ON</div>
       <textarea id="input" rows="1" placeholder="직원에게 업무를 지시하세요…  (Enter 전송 · Shift+Enter 줄바꿈)"></textarea>
+      ${micButton()}
       <button class="send-btn" id="sendBtn" onclick="send()">↑</button>
     </div>
     <div class="hint" id="hint"></div>
@@ -859,6 +868,7 @@ body{
 
 <script>
 const vscode = acquireVsCodeApi();
+${voiceScript('input')}
 const BOOT = ${JSON.stringify(boot)};
 let AGENTS = [];
 let hasManager = false;

@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import { LLMProvider, ChatMessage, EngineType } from '../providers/LLMProvider';
 import { Track, AgentTemplate, STANDARD_TEMPLATES, ENTREPRENEUR_TEMPLATES, PARENT_TEMPLATES, EXPERT_TEMPLATES, BUILDER_TEMPLATES, MARKETING_TEMPLATES, COACHING_TEMPLATES, GSTAR_GREETINGS, FREE_GREETING } from '../templates';
 import { WorkspacePanel } from './WorkspacePanel';
+import { VoiceInput, VOICE_CSS, micButton, voiceScript } from '../voice/VoiceInput';
 
 const FREE_CODE = '1111';
 
@@ -24,6 +25,7 @@ interface Agent extends AgentTemplate {
 
 export class KingclePanel implements vscode.WebviewViewProvider {
   private _view?: vscode.WebviewView;
+  private _voice = new VoiceInput(m => this._view?.webview.postMessage(m));
   private readonly _context: vscode.ExtensionContext;
   private _llm: LLMProvider;
   private _accessLevel: AccessLevel = 'none';
@@ -104,6 +106,7 @@ export class KingclePanel implements vscode.WebviewViewProvider {
       case 'setContextLength': this._llm.setContextLength(msg.length as number); this._context.globalState.update('kingcle_contextLength', msg.length); break;
       case 'testConnection': await this._handleTestConnection(); break;
       case 'sendMessage': await this._handleChat(msg.text as string); break;
+      case 'voiceToggle': void this._voice.toggle(); break;
       case 'selectAgent': this._activeAgentIndex = msg.index as number; break;
       case 'updateAgent':
         this._agents[msg.index as number] = { ...this._agents[msg.index as number], ...(msg.data as Partial<Agent>) };
@@ -941,6 +944,7 @@ body {
   box-shadow: 0 0 14px #7c6af720; text-shadow: 0 0 8px #7c6af799;
 }
 .free-trial-btn:hover { background: #7c6af720; border-color: #a78bfa; box-shadow: 0 0 24px #7c6af740; }
+${VOICE_CSS}
 </style>
 </head>
 <body>
@@ -1133,6 +1137,7 @@ body {
   </div>
   <div class="input-row">
     <textarea class="input-box" id="inputBox" placeholder="무엇을 만들어 드릴까요?" rows="1"></textarea>
+    ${micButton()}
     <button class="send-btn" id="sendBtn">↑</button>
   </div>
 </div>
@@ -1171,6 +1176,7 @@ body {
 
 <script>
 const vscode = acquireVsCodeApi();
+${voiceScript('inputBox')}
 
 let accessLevel = 'none';
 let track = null;

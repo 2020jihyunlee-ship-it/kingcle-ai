@@ -2,7 +2,7 @@
   "name": "kingcle-ai",
   "displayName": "킹클 AI",
   "description": "나만의 세컨드 브레인을 로컬 AI에 주입해 AI 에이전트를 만드세요 — 누구든 자신만의 에이전트를 설계할 수 있습니다",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "publisher": "Kingcle",
   "license": "MIT",
   "repository": {
@@ -35,6 +35,21 @@
           "type": "string",
           "default": "",
           "description": "킹클 라이선스 서버 주소. 비워두면 기본값(https://www.ai-growth-map.xyz) 사용. 로컬 개발 시 http://localhost:3000 등으로 지정."
+        },
+        "kingcle.voice.port": {
+          "type": "number",
+          "default": 47913,
+          "description": "대화창 🎤 받아쓰기: 이 PC 받아쓰기 서비스 포트(127.0.0.1)."
+        },
+        "kingcle.voice.python": {
+          "type": "string",
+          "default": "",
+          "description": "받아쓰기 서비스를 자동으로 켤 때 쓸 pythonw.exe 경로. 비워 두면 %USERPROFILE%\\AppData\\Local\\Programs\\Python\\Python310\\pythonw.exe."
+        },
+        "kingcle.voice.servicePath": {
+          "type": "string",
+          "default": "",
+          "description": "받아쓰기 서비스(dictation_service.py) 경로. 비워 두면 C:\\dev\\javis\\tools\\kc_dictation\\dictation_service.py."
         },
         "kingcle.cli.claudeCommand": {
           "type": "string",
