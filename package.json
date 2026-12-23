@@ -2,8 +2,13 @@
   "name": "kingcle-ai",
   "displayName": "킹클 AI",
   "description": "나만의 세컨드 브레인을 로컬 AI에 주입해 AI 에이전트를 만드세요 — 누구든 자신만의 에이전트를 설계할 수 있습니다",
-  "version": "0.0.1",
-  "publisher": "kingcle",
+  "version": "0.2.1",
+  "publisher": "Kingcle",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/2020jihyunlee-ship-it/kingcle-ai.git"
+  },
   "icon": "media/icon.png",
   "keywords": ["ai", "agent", "ollama", "local llm", "second brain", "lm studio", "chat"],
   "galleryBanner": {
@@ -13,6 +18,7 @@
   "engines": {
     "vscode": "^1.85.0"
   },
+  "extensionKind": ["ui"],
   "categories": ["AI", "Other"],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -22,10 +28,73 @@
   "activationEvents": ["onView:kingcle-ai.chatView"],
   "main": "./out/extension.js",
   "contributes": {
+    "configuration": {
+      "title": "킹클 AI",
+      "properties": {
+        "kingcle.apiBase": {
+          "type": "string",
+          "default": "",
+          "description": "킹클 라이선스 서버 주소. 비워두면 기본값(https://www.ai-growth-map.xyz) 사용. 로컬 개발 시 http://localhost:3000 등으로 지정."
+        },
+        "kingcle.voice.port": {
+          "type": "number",
+          "default": 47913,
+          "description": "대화창 🎤 받아쓰기: 이 PC 받아쓰기 서비스 포트(127.0.0.1)."
+        },
+        "kingcle.voice.python": {
+          "type": "string",
+          "default": "",
+          "description": "받아쓰기 서비스를 자동으로 켤 때 쓸 pythonw.exe 경로. 비워 두면 %USERPROFILE%\\AppData\\Local\\Programs\\Python\\Python310\\pythonw.exe."
+        },
+        "kingcle.voice.servicePath": {
+          "type": "string",
+          "default": "",
+          "description": "받아쓰기 서비스(dictation_service.py) 경로. 비워 두면 C:\\dev\\javis\\tools\\kc_dictation\\dictation_service.py."
+        },
+        "kingcle.cli.claudeCommand": {
+          "type": "string",
+          "default": "claude -p",
+          "scope": "machine",
+          "description": "BYO-CLI: 클로드 코드 실행 명령(비대화형). 버전차로 안 맞으면 조정. 프롬프트는 stdin 전달."
+        },
+        "kingcle.cli.codexCommand": {
+          "type": "string",
+          "default": "codex exec",
+          "scope": "machine",
+          "description": "BYO-CLI: 코덱스 실행 명령(비대화형). 프롬프트는 stdin 전달."
+        },
+        "kingcle.cli.geminiCommand": {
+          "type": "string",
+          "default": "gemini -p",
+          "scope": "machine",
+          "description": "BYO-CLI: 제미나이 CLI 실행 명령(비대화형). 프롬프트는 stdin 전달."
+        }
+      }
+    },
     "commands": [
       {
         "command": "kingcle-ai.open",
         "title": "킹클 AI 열기",
+        "category": "킹클 AI"
+      },
+      {
+        "command": "kingcle-ai.workspace",
+        "title": "부서 워크스페이스 열기",
+        "category": "킹클 AI"
+      },
+      {
+        "command": "kingcle-ai.brainMap",
+        "title": "제2의 뇌 · 지식 그래프 열기",
+        "category": "킹클 AI"
+      },
+      {
+        "command": "kingcle-ai.visualizeKnowledge",
+        "title": "제2의 뇌 · 내 지식 폴더 시각화",
+        "category": "킹클 AI"
+      },
+      {
+        "command": "kingcle-ai.exportBrain",
+        "title": "제2의 뇌 · 내 두뇌 내보내기 (웹 배포용)",
         "category": "킹클 AI"
       }
     ],

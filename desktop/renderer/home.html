@@ -1,0 +1,1241 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>킹클 AI</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: #0a0a0f; color: #e8e8e8;
+  height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+}
+
+/* ─── 헤더 ─── */
+.header {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 12px; background: #0f0f17; border-bottom: 1px solid #1a1a2a;
+  flex-shrink: 0; position: relative; z-index: 10;
+}
+.logo { font-size: 14px; font-weight: 800; color: #fff; white-space: nowrap; letter-spacing: -0.3px; }
+.logo span { color: #a78bfa; text-shadow: 0 0 14px #7c6af799; }
+
+.model-selector { position: relative; }
+.model-btn {
+  display: flex; align-items: center; gap: 5px;
+  background: #161625; border: 1px solid #2a2a3e; border-radius: 7px;
+  padding: 5px 10px; color: #ccc; font-size: 12px; cursor: pointer;
+  transition: all 0.15s; white-space: nowrap; max-width: 130px;
+}
+.model-btn:hover { border-color: #7c6af755; color: #fff; }
+.model-btn-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-chevron { font-size: 8px; color: #555; flex-shrink: 0; }
+.model-dropdown {
+  position: absolute; top: calc(100% + 4px); left: 0; min-width: 170px;
+  background: #13131f; border: 1px solid #2a2a3e; border-radius: 10px;
+  overflow: hidden; display: none; z-index: 200;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+}
+.model-dropdown.open { display: block; }
+.model-opt {
+  padding: 9px 14px; font-size: 12px; color: #bbb; cursor: pointer; transition: all 0.1s;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.model-opt:hover { background: #7c6af718; color: #fff; }
+.model-opt.active { color: #7c6af7; }
+.model-opt-size { font-size: 10px; color: #444; }
+.model-empty { padding: 12px 14px; font-size: 12px; color: #444; text-align: center; }
+
+/* ─── 헤더 툴 버튼 ─── */
+.header-tools { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.tool-btn {
+  width: 30px; height: 30px; border-radius: 7px; border: 1px solid #2a2a3e;
+  background: #161625; color: #666; font-size: 14px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; transition: all 0.15s;
+}
+.tool-btn:hover { border-color: #7c6af755; color: #ccc; background: #7c6af710; }
+.tool-btn.active { border-color: #7c6af7; color: #a78bfa; background: #7c6af720; box-shadow: 0 0 12px #7c6af740; }
+.lock-btn {
+  display: flex; align-items: center; gap: 5px;
+  padding: 4px 10px; border-radius: 20px; border: 1px solid #2a2a3e;
+  background: #161625; color: #555; font-size: 11px; font-weight: 600;
+  cursor: pointer; transition: all 0.15s; white-space: nowrap;
+}
+.lock-btn:hover { border-color: #7c6af755; color: #aaa; }
+.lock-btn.unlocked { border-color: #7c6af766; background: #7c6af718; color: #a78bfa; box-shadow: 0 0 10px #7c6af730; text-shadow: 0 0 8px #7c6af799; }
+
+/* ─── 팝업 메뉴 ─── */
+.popup-wrap {
+  position: fixed; inset: 0; z-index: 50; pointer-events: none;
+}
+.popup-wrap.open { pointer-events: auto; }
+.popup-bg { position: absolute; inset: 0; }
+.popup-menu {
+  position: absolute; top: 46px; right: 12px; width: 270px;
+  background: #13131f; border: 1px solid #2a2a3e; border-radius: 12px;
+  overflow: hidden; box-shadow: 0 14px 40px rgba(0,0,0,0.7);
+  animation: popIn 0.15s ease; display: none;
+}
+.popup-wrap.open .popup-menu { display: block; }
+@keyframes popIn {
+  from { opacity: 0; transform: translateY(-6px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0)  scale(1); }
+}
+.popup-head {
+  padding: 11px 15px; font-size: 11px; font-weight: 600; color: #666;
+  border-bottom: 1px solid #1e1e2a; letter-spacing: 0.5px; text-transform: uppercase;
+}
+.popup-item {
+  display: flex; align-items: flex-start; gap: 11px;
+  padding: 10px 15px; cursor: pointer; transition: background 0.1s;
+  border-bottom: 1px solid #18182a;
+}
+.popup-item:last-child { border-bottom: none; }
+.popup-item:hover { background: #7c6af710; }
+.pi-icon { font-size: 15px; margin-top: 1px; flex-shrink: 0; }
+.pi-title { font-size: 13px; color: #e8e8e8; font-weight: 500; line-height: 1.3; }
+.pi-sub { font-size: 11px; color: #666; margin-top: 2px; line-height: 1.4; }
+.pi-badge {
+  margin-left: auto; font-size: 10px; padding: 2px 7px; border-radius: 10px;
+  background: #7c6af720; color: #7c6af7; border: 1px solid #7c6af730; flex-shrink: 0;
+}
+
+/* 에이전트 그리드 */
+.agent-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 7px; padding: 12px;
+}
+.agent-card-mini {
+  background: #1a1a2a; border: 1px solid #2a2a3e; border-radius: 9px;
+  padding: 10px 8px; cursor: pointer; transition: all 0.15s; text-align: center;
+}
+.agent-card-mini:hover { border-color: #7c6af755; background: #7c6af710; }
+.agent-card-mini.active { border-color: #a78bfa; background: #7c6af718; box-shadow: 0 0 12px #7c6af730; }
+.agent-card-mini { position: relative; }
+.acm-edit {
+  position: absolute; top: 4px; right: 4px; width: 20px; height: 20px;
+  display: flex; align-items: center; justify-content: center;
+  background: #13131f; border: 1px solid #2a2a3e; border-radius: 5px;
+  font-size: 10px; color: #666; cursor: pointer; opacity: 0; transition: all 0.15s;
+}
+.agent-card-mini:hover .acm-edit { opacity: 1; }
+.acm-edit:hover { border-color: #a78bfa; color: #a78bfa; }
+
+/* ─── 에이전트 편집 오버레이 (S1-4: 비밀코드 카드를 붙여넣는 자리) ─── */
+.edit-overlay {
+  position: fixed; inset: 0; z-index: 320; display: none;
+  align-items: center; justify-content: center; background: rgba(4,4,10,0.94);
+}
+.edit-overlay.open { display: flex; }
+.edit-card {
+  width: 94%; max-width: 460px; background: #0c0c18; border: 1px solid #7c6af766;
+  border-radius: 16px; padding: 22px 20px; box-shadow: 0 0 60px #7c6af728;
+  animation: lockIn 0.25s cubic-bezier(0.34,1.56,0.64,1);
+}
+.edit-title { font-size: 15px; font-weight: 800; color: #fff; margin-bottom: 4px; }
+.edit-sub { font-size: 11.5px; color: #777; margin-bottom: 14px; line-height: 1.6; }
+.edit-row { display: flex; gap: 8px; margin-bottom: 8px; }
+.edit-field { flex: 1; }
+.edit-label { font-size: 10.5px; color: #666; margin-bottom: 4px; letter-spacing: 0.3px; }
+.edit-input {
+  width: 100%; background: #13131f; border: 1px solid #2a2a3e; border-radius: 8px;
+  padding: 9px 11px; color: #e8e8e8; font-size: 13px; outline: none; font-family: inherit;
+}
+.edit-input:focus { border-color: #7c6af755; }
+.edit-textarea {
+  width: 100%; min-height: 170px; background: #13131f; border: 1px solid #2a2a3e;
+  border-radius: 8px; padding: 10px 12px; color: #e8e8e8; font-size: 12.5px;
+  line-height: 1.6; outline: none; resize: vertical; font-family: inherit;
+}
+.edit-textarea:focus { border-color: #7c6af755; }
+.edit-btns { display: flex; gap: 8px; margin-top: 14px; }
+.edit-cancel {
+  flex: 1; padding: 11px; background: #161625; border: 1px solid #2a2a3e; color: #888;
+  border-radius: 9px; cursor: pointer; font-size: 12.5px; transition: all 0.15s;
+}
+.edit-cancel:hover { border-color: #555; color: #ccc; }
+.edit-save {
+  flex: 2; padding: 11px; background: #7c6af7; border: none; color: #fff;
+  border-radius: 9px; cursor: pointer; font-size: 13px; font-weight: 700;
+  box-shadow: 0 0 20px #7c6af740; transition: all 0.2s;
+}
+.edit-save:hover { background: #6a5ae0; }
+.acm-icon { font-size: 20px; display: block; margin-bottom: 4px; }
+.acm-name { font-size: 10px; color: #999; line-height: 1.3; }
+.agent-card-mini.active .acm-name { color: #a78bfa; text-shadow: 0 0 6px #7c6af799; }
+.agent-locked-msg {
+  padding: 14px; text-align: center;
+}
+.agent-locked-inner {
+  background: #0f0f1a; border: 1px dashed #2a2a3e; border-radius: 9px; padding: 16px;
+}
+.agent-locked-inner p { font-size: 12px; color: #444; margin-bottom: 10px; line-height: 1.6; }
+.agent-unlock-btn {
+  background: #7c6af7; border: none; color: #fff; padding: 7px 18px;
+  border-radius: 7px; cursor: pointer; font-size: 12px; font-weight: 600;
+}
+
+/* ─── 채팅 영역 ─── */
+.chat-area {
+  flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px;
+}
+.chat-area::-webkit-scrollbar { width: 3px; }
+.chat-area::-webkit-scrollbar-thumb { background: #2a2a3e; border-radius: 2px; }
+
+/* 웰컴 카드 */
+.welcome-card {
+  background: #111120; border: 1px solid #2a2a3e; border-radius: 14px;
+  padding: 22px 20px; position: relative; margin-bottom: 4px;
+}
+.welcome-dismiss {
+  position: absolute; top: 12px; right: 14px;
+  background: none; border: none; color: #333; cursor: pointer; font-size: 18px; line-height: 1;
+}
+.welcome-dismiss:hover { color: #666; }
+.welcome-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 10px; color: #a78bfa; border: 1px solid #7c6af755;
+  background: #7c6af718; padding: 3px 10px; border-radius: 20px;
+  margin-bottom: 12px; letter-spacing: 0.8px; font-weight: 700;
+  box-shadow: 0 0 12px #7c6af725; text-shadow: 0 0 8px #7c6af799;
+}
+.welcome-title {
+  font-size: 20px; font-weight: 800; color: #fff; margin-bottom: 7px; line-height: 1.2;
+}
+.welcome-title span { color: #a78bfa; text-shadow: 0 0 18px #7c6af777; }
+.welcome-sub { font-size: 12px; color: #777; line-height: 1.75; margin-bottom: 16px; }
+.setup-steps { display: flex; flex-direction: column; gap: 7px; }
+.setup-step {
+  background: #0d0d1a; border: 1px solid #1e1e2a; border-radius: 9px;
+  padding: 10px 13px; display: flex; align-items: center; gap: 10px;
+  cursor: pointer; transition: all 0.15s;
+}
+.setup-step:hover { border-color: #7c6af744; background: #7c6af708; }
+.step-icon { font-size: 17px; flex-shrink: 0; }
+.step-title { font-size: 12px; color: #ddd; font-weight: 500; }
+.step-sub { font-size: 11px; color: #666; margin-top: 2px; }
+.step-arrow { margin-left: auto; color: #7c6af755; font-size: 14px; }
+
+/* 메시지 */
+.message { display: flex; gap: 8px; max-width: 88%; animation: fadeIn 0.2s ease; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.message.user { align-self: flex-end; flex-direction: row-reverse; }
+.message.assistant { align-self: flex-start; }
+.avatar {
+  width: 26px; height: 26px; border-radius: 7px; flex-shrink: 0; margin-top: 2px;
+  display: flex; align-items: center; justify-content: center; font-size: 13px;
+}
+.message.user .avatar { background: #7c6af720; }
+.message.assistant .avatar { background: #1e1e2e; }
+.bubble {
+  padding: 9px 13px; border-radius: 11px; font-size: 13px; line-height: 1.65;
+  white-space: pre-wrap; word-break: break-word;
+}
+.message.user .bubble { background: #7c6af7; color: #fff; border-bottom-right-radius: 3px; }
+.message.assistant .bubble {
+  background: #1a1a2a; color: #e0e0e0; border: 1px solid #2a2a3e; border-bottom-left-radius: 3px;
+}
+.thinking {
+  display: flex; gap: 4px; align-items: center; padding: 9px 13px;
+  background: #1a1a2a; border: 1px solid #2a2a3e; border-radius: 11px; border-bottom-left-radius: 3px;
+}
+.dot { width: 5px; height: 5px; background: #7c6af7; border-radius: 50%; animation: bounce 1.2s infinite; }
+.dot:nth-child(2) { animation-delay: 0.2s; }
+.dot:nth-child(3) { animation-delay: 0.4s; }
+@keyframes bounce { 0%,60%,100% { transform: translateY(0); } 30% { transform: translateY(-5px); } }
+
+/* ─── 입력 영역 ─── */
+.input-area { padding: 9px 12px 10px; background: #0f0f17; border-top: 1px solid #1a1a2a; flex-shrink: 0; position: relative; z-index: 60; }
+.agent-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 7px;
+}
+.agent-label { font-size: 11px; color: #555; display: flex; align-items: center; gap: 5px; }
+.agent-name-badge { color: #a78bfa; font-weight: 600; text-shadow: 0 0 8px #7c6af766; }
+.brain-on-tag {
+  font-size: 10px; color: #a78bfa; background: #7c6af720; border: 1px solid #7c6af744;
+  padding: 1px 7px; border-radius: 10px; box-shadow: 0 0 8px #7c6af730;
+  text-shadow: 0 0 6px #7c6af799;
+}
+.clear-chat-btn {
+  background: none; border: none; color: #2a2a4a; cursor: pointer; font-size: 11px;
+  padding: 2px 6px; border-radius: 4px; transition: all 0.15s;
+}
+.clear-chat-btn:hover { color: #666; background: #1a1a2a; }
+.input-row { display: flex; gap: 7px; align-items: flex-end; }
+.input-box {
+  flex: 1; background: #1a1a2a; border: 1px solid #2a2a3e; border-radius: 9px;
+  padding: 9px 12px; color: #e8e8e8; font-size: 13px; resize: none; outline: none;
+  min-height: 40px; max-height: 110px; font-family: inherit; line-height: 1.5;
+  transition: border-color 0.15s;
+}
+.input-box:focus { border-color: #7c6af744; }
+.input-box::placeholder { color: #4a4a6a; }
+.send-btn {
+  background: #7c6af7; border: none; color: #fff; width: 40px; height: 40px;
+  border-radius: 9px; cursor: pointer; font-size: 16px; display: flex;
+  align-items: center; justify-content: center; transition: background 0.15s; flex-shrink: 0;
+}
+.send-btn:hover { background: #6a5ae0; box-shadow: 0 0 20px #7c6af755; }
+.send-btn:disabled { background: #2a2a3e; cursor: not-allowed; }
+
+/* ─── 상태바 ─── */
+.status-bar {
+  padding: 3px 12px; font-size: 10px; color: #444; background: #0a0a0f;
+  border-top: 1px solid #0f0f1a; flex-shrink: 0; min-height: 20px;
+  transition: color 0.3s; letter-spacing: 0.2px;
+}
+.status-bar.active { color: #a78bfa; text-shadow: 0 0 8px #7c6af766; }
+
+/* ─── 잠금 화면 (드라마틱) ─── */
+.lock-overlay {
+  position: fixed; inset: 0; z-index: 300; display: none;
+  align-items: center; justify-content: center;
+  background: rgba(4,4,10,0.96);
+}
+.lock-overlay.open { display: flex; }
+.lock-frame {
+  width: 92%; max-width: 320px; position: relative;
+  animation: lockIn 0.28s cubic-bezier(0.34,1.56,0.64,1);
+}
+@keyframes lockIn { from { opacity: 0; transform: scale(0.88); } to { opacity: 1; transform: scale(1); } }
+
+/* 겹겹이 네온 테두리 */
+.lock-frame::before {
+  content: ''; position: absolute; inset: -3px; border-radius: 22px;
+  border: 1px solid #7c6af730; pointer-events: none;
+}
+.lock-frame::after {
+  content: ''; position: absolute; inset: -7px; border-radius: 26px;
+  border: 1px solid #7c6af715; pointer-events: none;
+}
+.lock-inner {
+  background: #0c0c18; border: 1px solid #7c6af766; border-radius: 18px;
+  padding: 28px 24px; text-align: center; position: relative;
+  box-shadow: 0 0 60px #7c6af728, 0 0 120px #7c6af710, inset 0 0 40px #7c6af708;
+}
+.lock-os {
+  font-size: 10px; letter-spacing: 2.5px; color: #7c6af799;
+  font-family: monospace; margin-bottom: 20px; text-transform: uppercase;
+  text-shadow: 0 0 10px #7c6af766;
+}
+.lock-icon-box {
+  width: 54px; height: 54px; border-radius: 14px;
+  background: #7c6af722; border: 1px solid #7c6af755;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 24px; margin: 0 auto 18px;
+  box-shadow: 0 0 30px #7c6af740, 0 0 60px #7c6af720;
+}
+.lock-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 10px; color: #a78bfa; border: 1px solid #7c6af755;
+  background: #7c6af718; padding: 3px 12px; border-radius: 20px;
+  margin-bottom: 14px; letter-spacing: 1.5px; font-family: monospace;
+  box-shadow: 0 0 14px #7c6af730; text-shadow: 0 0 10px #7c6af7aa;
+}
+.lock-title {
+  font-size: 18px; font-weight: 800; color: #fff; margin-bottom: 7px;
+  letter-spacing: -0.2px; text-shadow: 0 0 20px #7c6af744;
+}
+.lock-sub { font-size: 12px; color: #888; margin-bottom: 22px; line-height: 1.65; }
+
+/* 4자리 개별 입력 박스 */
+.code-boxes {
+  display: flex; gap: 8px; justify-content: center; margin-bottom: 8px;
+}
+.code-box {
+  width: 52px; height: 56px; text-align: center;
+  background: #13131f; border: 1px solid #2a2a3e; border-radius: 10px;
+  color: #fff; font-size: 22px; font-weight: 700; font-family: monospace;
+  outline: none; transition: all 0.2s; caret-color: #7c6af7;
+}
+.code-box:focus {
+  border-color: #a78bfa; background: #0f0f1e;
+  box-shadow: 0 0 0 2px #7c6af730, 0 0 20px #7c6af740;
+}
+.code-box.filled {
+  border-color: #a78bfa; color: #a78bfa;
+  text-shadow: 0 0 12px #7c6af7cc;
+  box-shadow: 0 0 16px #7c6af744;
+}
+
+.lock-status {
+  font-size: 10px; letter-spacing: 2px; color: #7c6af7aa;
+  font-family: monospace; margin-bottom: 4px; min-height: 16px; transition: color 0.3s;
+  text-shadow: 0 0 8px #7c6af766;
+}
+.lock-error { font-size: 12px; color: #ff6b6b; min-height: 18px; margin-bottom: 14px; }
+.lock-btns { display: flex; gap: 8px; margin-bottom: 16px; }
+.lock-cancel {
+  flex: 1; padding: 11px; background: #161625; border: 1px solid #2a2a3e; color: #555;
+  border-radius: 9px; cursor: pointer; font-size: 11px; font-family: monospace;
+  letter-spacing: 0.5px; transition: all 0.15s;
+}
+.lock-cancel:hover { border-color: #555; color: #aaa; }
+.lock-unlock {
+  flex: 2; padding: 11px; background: #7c6af7; border: none; color: #fff;
+  border-radius: 9px; cursor: pointer; font-size: 13px; font-weight: 700;
+  letter-spacing: 1px; font-family: monospace; transition: all 0.2s;
+  box-shadow: 0 0 20px #7c6af740;
+  text-shadow: 0 0 10px rgba(255,255,255,0.5);
+}
+.lock-unlock:hover { background: #6a5ae0; box-shadow: 0 0 40px #7c6af766, 0 0 80px #7c6af720; }
+.lock-unlock:disabled { background: #2a2a3e; cursor: not-allowed; box-shadow: none; text-shadow: none; }
+.code-pill {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; margin: 0 2px;
+  background: #7c6af722; border: 1px solid #7c6af766; border-radius: 6px;
+  font-family: monospace; font-size: 14px; font-weight: 900; color: #a78bfa;
+  text-shadow: 0 0 8px #7c6af7cc; box-shadow: 0 0 8px #7c6af730;
+  vertical-align: middle;
+}
+.settings-section {
+  padding: 12px 15px; border-bottom: 1px solid #18182a;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.settings-label {
+  font-size: 11px; color: #666; letter-spacing: 0.4px; margin-bottom: 2px;
+}
+.engine-pill {
+  flex: 1; padding: 8px 6px; background: #1a1a2a; border: 1px solid #2a2a3e;
+  border-radius: 8px; color: #888; font-size: 12px; cursor: pointer;
+  transition: all 0.15s; text-align: center;
+}
+.engine-pill:hover { border-color: #7c6af755; color: #ccc; }
+.engine-pill.active { border-color: #a78bfa; color: #a78bfa; background: #7c6af718; box-shadow: 0 0 10px #7c6af730; }
+.engine-port { font-size: 10px; color: #444; display: block; margin-top: 2px; font-family: monospace; }
+.engine-pill.active .engine-port { color: #7c6af799; }
+.connect-test-btn {
+  width: 100%; padding: 8px; background: none; border: 1px solid #2a2a3e;
+  border-radius: 7px; color: #666; font-size: 12px; cursor: pointer; transition: all 0.15s;
+}
+.connect-test-btn:hover { border-color: #7c6af755; color: #a78bfa; background: #7c6af710; }
+.model-select-inner {
+  width: 100%; background: #1a1a2a; border: 1px solid #2a2a3e; color: #ddd;
+  padding: 8px 10px; border-radius: 8px; font-size: 12px; outline: none; cursor: pointer;
+}
+.model-select-inner:focus { border-color: #7c6af755; }
+/* ─── 가이드 카드 ─── */
+.guide-card {
+  background: #111120; border: 1px solid #7c6af733; border-radius: 12px;
+  padding: 16px 18px; position: relative; animation: fadeIn 0.3s ease; margin: 2px 0;
+  box-shadow: 0 0 20px #7c6af710;
+}
+.guide-close {
+  position: absolute; top: 10px; right: 12px;
+  background: none; border: none; color: #333; cursor: pointer; font-size: 16px; line-height: 1;
+}
+.guide-close:hover { color: #777; }
+.guide-icon { font-size: 22px; margin-bottom: 8px; }
+.guide-title { font-size: 13px; font-weight: 700; color: #fff; margin-bottom: 6px; text-shadow: 0 0 10px #7c6af744; }
+.guide-body { font-size: 12px; color: #777; line-height: 1.75; margin-bottom: 14px; }
+.guide-body b { color: #ccc; font-weight: 600; }
+.guide-btn {
+  background: #7c6af7; border: none; color: #fff; padding: 9px 18px;
+  border-radius: 8px; cursor: pointer; font-size: 12px; font-weight: 600;
+  transition: all 0.2s; box-shadow: 0 0 14px #7c6af740;
+}
+.guide-btn:hover { background: #6a5ae0; box-shadow: 0 0 24px #7c6af760; }
+
+/* ─── 피처 투어 ─── */
+.feature-tour {
+  background: #111120; border: 1px solid #7c6af733; border-radius: 12px;
+  padding: 16px; animation: fadeIn 0.3s ease; box-shadow: 0 0 20px #7c6af710;
+}
+.tour-title { font-size: 13px; font-weight: 700; color: #fff; margin-bottom: 12px; text-shadow: 0 0 10px #7c6af744; }
+.tour-item {
+  background: #0d0d1a; border: 1px solid #1e1e2a; border-radius: 9px;
+  padding: 10px 13px; margin-bottom: 7px; cursor: pointer; transition: all 0.15s;
+  display: flex; align-items: center; gap: 10px;
+}
+.tour-item:last-child { margin-bottom: 0; }
+.tour-item:hover { border-color: #7c6af755; background: #7c6af70a; box-shadow: 0 0 10px #7c6af718; }
+.tour-icon { font-size: 17px; flex-shrink: 0; }
+.tour-item-title { font-size: 12px; color: #ddd; font-weight: 600; }
+.tour-item-sub { font-size: 11px; color: #555; margin-top: 2px; line-height: 1.4; }
+.tour-arrow { margin-left: auto; color: #7c6af755; font-size: 14px; }
+
+.free-trial-btn {
+  width: 100%; padding: 10px; background: #7c6af710; border: 1px solid #7c6af755;
+  border-radius: 9px; color: #a78bfa; font-size: 12px; cursor: pointer;
+  transition: all 0.2s; letter-spacing: 0.3px;
+  box-shadow: 0 0 14px #7c6af720; text-shadow: 0 0 8px #7c6af799;
+}
+.free-trial-btn:hover { background: #7c6af720; border-color: #a78bfa; box-shadow: 0 0 24px #7c6af740; }
+
+/* ── 데스크톱: 사이드바 화면을 중앙 칼럼으로 ── */
+html{display:flex; justify-content:center; background:#0d0e1a}
+body{width:560px; max-width:100vw; min-height:100vh; box-shadow:0 0 80px rgba(0,0,0,.5)}
+</style>
+</head>
+<body>
+
+<!-- 헤더 -->
+<div class="header">
+  <div class="logo">킹클 <span>AI</span></div>
+
+  <div class="model-selector" id="modelSelector">
+    <button class="model-btn" onclick="toggleModelDrop()">
+      <span class="model-btn-text" id="modelBtnText">모델 선택</span>
+      <span class="model-chevron">▾</span>
+    </button>
+    <div class="model-dropdown" id="modelDrop"></div>
+  </div>
+
+  <div class="header-tools">
+    <button class="tool-btn" id="btnBrain"    onclick="togglePopup('brain')"    title="브레인 관리">🧠</button>
+    <button class="tool-btn" id="btnAgents"   onclick="togglePopup('agents')"   title="에이전트">🤖</button>
+    <button class="tool-btn" id="btnSettings" onclick="togglePopup('settings')" title="설정">⚙️</button>
+    <button class="tool-btn" id="btnRelay" onclick="toggleRelay()" title="릴레이 모드" style="display:none">🔗</button>
+    <div class="lock-btn" id="lockBadge" onclick="openLock()">🔒 코드 입력</div>
+  </div>
+</div>
+
+<!-- ─── 팝업: 브레인 ─── -->
+<div class="popup-wrap" id="popBrain">
+  <div class="popup-bg" onclick="closePopups()"></div>
+  <div class="popup-menu">
+    <div class="popup-head">🧠 브레인 관리</div>
+    <div class="popup-item" onclick="loadBrainPack(); closePopups()">
+      <span class="pi-icon">📂</span>
+      <div><div class="pi-title">브레인팩 불러오기</div><div class="pi-sub" id="brainSubText">지식 파일 (.md / .txt) 주입</div></div>
+    </div>
+    <div class="popup-item" id="brainToggleItem" onclick="toggleBrain()">
+      <span class="pi-icon">⚡</span>
+      <div>
+        <div class="pi-title" id="brainToggleTitle">브레인 사용 OFF</div>
+        <div class="pi-sub">ON: 대화에 지식 반영 / OFF: 대화만, 파일은 유지</div>
+      </div>
+    </div>
+    <div class="popup-item" onclick="loadFromObsidianTag(); closePopups()">
+      <span class="pi-icon">🏷️</span>
+      <div>
+        <div class="pi-title">태그 자동 수집</div>
+        <div class="pi-sub" id="vaultTagSubText">#kingcle-ai 달린 노트 모두 주입</div>
+      </div>
+    </div>
+    <div class="popup-item" onclick="browseObsidianVault(); closePopups()">
+      <span class="pi-icon">📔</span>
+      <div>
+        <div class="pi-title">볼트에서 노트 선택</div>
+        <div class="pi-sub">옵시디언 노트 직접 골라서 주입</div>
+      </div>
+    </div>
+    <div class="popup-item" onclick="clearBrain(); closePopups()">
+      <span class="pi-icon">🗑️</span>
+      <div>
+        <div class="pi-title">브레인 초기화</div>
+        <div class="pi-sub">주입된 지식 파일 완전 삭제 (OFF와 다름)</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ─── 팝업: 에이전트 ─── -->
+<div class="popup-wrap" id="popAgents">
+  <div class="popup-bg" onclick="closePopups()"></div>
+  <div class="popup-menu">
+    <div class="popup-head">🤖 에이전트 선택</div>
+    <div class="agent-grid" id="agentGrid"></div>
+    <div class="agent-locked-msg" id="agentLockedMsg" style="display:none">
+      <div class="agent-locked-inner">
+        <p>코드를 입력하면<br>에이전트를 설정하고<br>나만의 AI 팀을 만들 수 있습니다</p>
+        <button class="agent-unlock-btn" onclick="openLock(); closePopups()">코드 입력하기</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ─── 팝업: 설정 ─── -->
+<div class="popup-wrap" id="popSettings">
+  <div class="popup-bg" onclick="closePopups()"></div>
+  <div class="popup-menu" style="width:300px">
+    <div class="popup-head">설정 메뉴</div>
+
+    <!-- 1. 엔진 선택 -->
+    <div class="settings-section">
+      <div class="settings-label">① AI 엔진 선택</div>
+      <div style="display:flex; gap:7px; flex-wrap:wrap;">
+        <button id="btnOllama" class="engine-pill active" onclick="selectEngine('ollama')">🦙 Ollama<span class="engine-port">:11434</span></button>
+        <button id="btnLM"     class="engine-pill"        onclick="selectEngine('lmstudio')">🎬 LM Studio<span class="engine-port">:1234</span></button>
+      </div>
+      <div class="settings-label" style="margin-top:8px; font-size:11px; opacity:.7;">내 CLI 연결 (BYO · 무료)</div>
+      <div style="display:flex; gap:7px; flex-wrap:wrap;">
+        <button id="btnClaude" class="engine-pill" onclick="selectEngine('claude')">🤖 클로드</button>
+        <button id="btnCodex"  class="engine-pill" onclick="selectEngine('codex')">⚡ 코덱스</button>
+        <button id="btnGemini" class="engine-pill" onclick="selectEngine('gemini')">✨ 제미나이</button>
+      </div>
+      <button class="connect-test-btn" onclick="testConnection()">🔗 연결 확인</button>
+    </div>
+
+    <!-- 2. 모델 선택 -->
+    <div class="settings-section">
+      <div class="settings-label">② 모델 선택</div>
+      <select id="modelSelectInner" class="model-select-inner" onchange="pickModelInner(this.value)">
+        <option value="">-- 연결 후 자동 로드 --</option>
+      </select>
+    </div>
+
+    <!-- 3. 컨텍스트 길이 -->
+    <div class="settings-section">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <div class="settings-label" style="margin:0">③ 컨텍스트 길이</div>
+        <span style="font-size:13px; color:#a78bfa; font-weight:700; font-family:monospace;" id="contextVal">2048</span>
+      </div>
+      <input type="range" id="contextSlider" min="512" max="8192" step="512" value="2048"
+        style="width:100%; accent-color:#7c6af7; cursor:pointer;"
+        oninput="updateContext(this.value)">
+      <div style="display:flex; justify-content:space-between; font-size:10px; color:#444; font-family:monospace; margin-top:4px;">
+        <span>512</span><span>4096</span><span>8192</span>
+      </div>
+    </div>
+
+    <!-- 4. 옵시디언 볼트 -->
+    <div class="settings-section">
+      <div class="settings-label">④ 옵시디언 볼트</div>
+      <div style="display:flex; gap:6px; margin-bottom:6px;">
+        <input id="vaultPathInput" class="model-select-inner" readonly placeholder="볼트 폴더 선택..."
+          style="flex:1; cursor:pointer; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+        <button onclick="browseVaultPath()"
+          style="background:#7c6af718; border:1px solid #7c6af755; border-radius:7px; color:#a78bfa; font-size:11px; padding:0 10px; cursor:pointer; white-space:nowrap;">
+          찾아보기
+        </button>
+      </div>
+      <div style="display:flex; gap:6px; align-items:center;">
+        <span style="font-size:11px; color:#666; white-space:nowrap;">수집 태그</span>
+        <input id="vaultTagInput" class="model-select-inner" placeholder="#kingcle-ai"
+          style="flex:1;" oninput="saveVaultTag(this.value)">
+      </div>
+    </div>
+
+    <!-- 초기화 -->
+    <div class="popup-item" id="logoutItem" onclick="logout(); closePopups()" style="display:none; border-top:1px solid #18182a;">
+      <span class="pi-icon">🚪</span>
+      <div><div class="pi-title" style="color:#ff6b6b88">초기화</div><div class="pi-sub">코드 해제 및 기본 상태로</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ─── 채팅 영역 ─── -->
+<div class="chat-area" id="chatArea">
+  <div class="welcome-card" id="welcomeCard">
+    <button class="welcome-dismiss" onclick="dismissWelcome()">×</button>
+    <div class="welcome-badge">✦ KINGCLE AI</div>
+    <div class="welcome-title">킹클 <span>AI</span>, 시작하세요</div>
+    <div class="welcome-sub">나만의 AI 에이전트 팀과 세컨드 브레인이 한 곳에서.<br>100% 로컬 — 인터넷도 API 비용도 없이 내 PC에서.</div>
+    <div class="setup-steps">
+      <div class="setup-step" onclick="togglePopup('settings')">
+        <span class="step-icon">⚙️</span>
+        <div><div class="step-title">1. 엔진과 모델 선택</div><div class="step-sub">Ollama 또는 LM Studio 연결 후 채팅 시작</div></div>
+        <span class="step-arrow">›</span>
+      </div>
+      <div class="setup-step" onclick="fillFreeCode()">
+        <span class="step-icon">🔑</span>
+        <div>
+          <div class="step-title">2. 코드 입력으로 기능 활성화 <span class="code-pill">1</span><span class="code-pill">1</span><span class="code-pill">1</span><span class="code-pill">1</span></div>
+          <div class="step-sub">에이전트 5개·브레인팩 기능 바로 잠금 해제 — 누르면 자동 입력</div>
+        </div>
+        <span class="step-arrow">›</span>
+      </div>
+      <div class="setup-step" onclick="focusInput()">
+        <span class="step-icon">💬</span>
+        <div><div class="step-title">코드 없이도 기본 채팅은 바로 가능합니다</div><div class="step-sub">아래 입력창에 메시지를 보내세요</div></div>
+        <span class="step-arrow">›</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 입력 영역 -->
+<div class="input-area">
+  <div class="agent-bar">
+    <div class="agent-label">
+      <span id="agentIcon">🤖</span>
+      <span class="agent-name-badge" id="agentName">에이전트 1</span>과 대화 중
+      <span class="brain-on-tag" id="brainTag" style="display:none">🧠 ON</span>
+    </div>
+    <button class="clear-chat-btn" onclick="clearHistory()">🗑️</button>
+  </div>
+  <div class="input-row">
+    <textarea class="input-box" id="inputBox" placeholder="무엇을 만들어 드릴까요?" rows="1"></textarea>
+    <button class="send-btn" id="sendBtn">↑</button>
+  </div>
+</div>
+
+<!-- 상태바 -->
+<div class="status-bar" id="statusBar">엔진을 선택하고 연결해주세요</div>
+
+<!-- ─── 에이전트 편집 (S1-4: 비밀코드 카드 붙여넣기) ─── -->
+<div class="edit-overlay" id="editOverlay">
+  <div class="edit-card">
+    <div class="edit-title">✏️ 에이전트 만들기</div>
+    <div class="edit-sub">받으신 <b>비밀코드 카드(프롬프트)</b>를 아래 칸에 붙여넣으면<br>이 자리가 그 역할의 AI 코치가 됩니다.</div>
+    <div class="edit-row">
+      <div class="edit-field" style="flex:0 0 72px">
+        <div class="edit-label">아이콘</div>
+        <input class="edit-input" id="editIcon" maxlength="4" style="text-align:center">
+      </div>
+      <div class="edit-field">
+        <div class="edit-label">이름</div>
+        <input class="edit-input" id="editName" maxlength="20" placeholder="예: 담임 선생님">
+      </div>
+    </div>
+    <div class="edit-field" style="margin-bottom:8px">
+      <div class="edit-label">역할 한 줄 (선택)</div>
+      <input class="edit-input" id="editRole" maxlength="30" placeholder="예: 우리 아이 학습 코치">
+    </div>
+    <div class="edit-field">
+      <div class="edit-label">프롬프트 — 카드 내용을 통째로 붙여넣기 (Ctrl+V)</div>
+      <textarea class="edit-textarea" id="editPrompt" placeholder="비밀코드 카드의 내용을 여기에 붙여넣어 주세요"></textarea>
+    </div>
+    <div class="edit-btns">
+      <button class="edit-cancel" onclick="closeAgentEdit()">취소</button>
+      <button class="edit-save" onclick="saveAgentEdit()">저장 — 에이전트 완성 ✓</button>
+    </div>
+  </div>
+</div>
+
+<!-- ─── 잠금 화면 ─── -->
+<div class="lock-overlay" id="lockOverlay">
+  <div class="lock-frame">
+    <div class="lock-inner">
+      <div class="lock-os">KINGCLE · AI SYSTEM</div>
+      <div class="lock-icon-box">🔐</div>
+      <div class="lock-badge">✦ ACCESS CODE</div>
+      <div class="lock-title">킹클 AI</div>
+      <div class="lock-sub">코드를 입력하면<br>AI 에이전트 팀과 브레인 기능이 활성화됩니다</div>
+      <div class="code-boxes">
+        <input class="code-input" id="codeInput" type="text" autocomplete="off" spellcheck="false"
+          placeholder="코드 붙여넣기 (Ctrl+V)"
+          oninput="onCodeInput()" onkeydown="onCodeKey(event)"
+          style="width:100%;box-sizing:border-box;padding:13px 14px;background:#0d0d1a;border:1px solid #7c6af755;border-radius:9px;color:#e8e6ff;font-family:'Consolas','D2Coding',monospace;font-size:15px;letter-spacing:1px;text-align:center;outline:none;text-transform:uppercase;">
+      </div>
+      <div class="lock-status" id="lockStatus">· ENTER CODE ·</div>
+      <div class="lock-error" id="lockError"></div>
+      <div class="lock-btns">
+        <button class="lock-cancel" onclick="closeLock()">[ESC] 취소</button>
+        <button class="lock-unlock" id="lockBtn" onclick="submitCode()">UNLOCK →</button>
+      </div>
+      <button class="free-trial-btn" onclick="fillFreeCode()">
+        ✦ 1111 코드로 시작 —
+        <span class="code-pill" style="margin:0 2px">1</span><span class="code-pill" style="margin:0 2px">1</span><span class="code-pill" style="margin:0 2px">1</span><span class="code-pill" style="margin:0 2px">1</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+const vscode = { postMessage: (m) => window.kingcle.invoke(m) };
+
+let accessLevel = 'none';
+let track = null;
+let agents = [];
+let activeAgentIndex = 0;
+let isThinking = false;
+let currentEngine = 'ollama';
+let currentContext = 2048;
+let vaultPath = '';
+let vaultTag = '#kingcle-ai';
+
+// ─── 메시지 수신 ───
+window.kingcle.on(msg => {
+  switch (msg.command) {
+    case 'init':
+      accessLevel = msg.accessLevel;
+      track = msg.track;
+      agents = msg.agents;
+      activeAgentIndex = msg.activeAgentIndex;
+      vaultPath = msg.vaultPath || '';
+      vaultTag  = msg.vaultTag  || '#kingcle-ai';
+      applyAccess();
+      renderAgentGrid();
+      updateAgentBar();
+      syncBrain();
+      loadModels();
+      if (vaultPath) document.getElementById('vaultPathInput').value = vaultPath;
+      if (vaultTag)  { document.getElementById('vaultTagInput').value = vaultTag; syncVaultTagSub(); }
+      break;
+    case 'vaultPathSet':
+      vaultPath = msg.path;
+      document.getElementById('vaultPathInput').value = msg.path;
+      break;
+    case 'status':      setStatus(msg.message); break;
+    case 'modelList':   fillModels(msg.models); break;
+    case 'reply':         addMsg('assistant', msg.text); break;
+    case 'thinking':      setThinking(msg.enabled); break;
+    case 'streamStart':   startStream(msg.icon); break;
+    case 'streamChunk':   appendStream(msg.text); break;
+    case 'streamEnd':     endStream(); break;
+    case 'error':         endStream(); setThinking(false); addMsg('assistant', msg.message); break;
+    case 'autoGreeting':  addMsg('assistant', msg.text); break;
+    case 'brainLoaded':
+      agents[msg.agentIndex].brainContent = msg.content || 'loaded';
+      agents[msg.agentIndex].brainSize = msg.size;
+      syncBrain();
+      break;
+    case 'agentsUpdated':
+      agents = msg.agents;
+      renderAgentGrid();
+      updateAgentBar();
+      break;
+    case 'codeResult':
+      if (msg.success) {
+        accessLevel = msg.level;
+        track = msg.track;
+        applyAccess();
+        renderAgentGrid();
+        document.getElementById('lockError').textContent = '';
+        closeLock();
+        dismissWelcome();
+        const trackLabel = msg.track === 'standard' ? '표준+업무형'
+                         : msg.track === 'parent'   ? '부모용'
+                         : msg.track === 'entrepreneur' ? '창업형' : null;
+        if (msg.track === 'marketing') {
+          showDeptWelcome();
+          setStatus('✅ AI 마케팅부 활성화 — 전용 워크스페이스 오픈');
+        } else {
+          showFeatureTour(accessLevel, trackLabel);
+          setStatus(accessLevel === 'student' ? '✅ G-STAR 하네스 활성화 — 6 에이전트 세팅 완료' : '✅ 체험 코드 확인 — 기능 활성화');
+        }
+      } else {
+        document.getElementById('lockStatus').textContent = '· ACCESS DENIED ·';
+        document.getElementById('lockStatus').style.color = '#ff6b6b88';
+        document.getElementById('lockError').textContent = msg.message;
+      }
+      break;
+    case 'verifying':
+      document.getElementById('lockBtn').disabled = msg.enabled;
+      document.getElementById('lockBtn').textContent = msg.enabled ? '확인 중...' : 'UNLOCK →';
+      if (msg.enabled) document.getElementById('lockStatus').textContent = '· VERIFYING ·';
+      break;
+    case 'accessChanged':
+      accessLevel = msg.level; track = msg.track;
+      applyAccess(); renderAgentGrid();
+      break;
+  }
+});
+
+// ─── 릴레이 모드 ───
+let relayOn = false;
+function toggleRelay() {
+  relayOn = !relayOn;
+  const btn = document.getElementById('btnRelay');
+  btn.style.opacity = relayOn ? '1' : '0.4';
+  btn.title = relayOn ? '릴레이 ON — 이전 응답 자동 전달 중' : '릴레이 OFF';
+  vscode.postMessage({ command: 'toggleRelayMode', enabled: relayOn });
+}
+
+// ─── 접근 수준 ───
+function applyAccess() {
+  const badge = document.getElementById('lockBadge');
+  const logout = document.getElementById('logoutItem');
+  const relayBtn = document.getElementById('btnRelay');
+  if (accessLevel !== 'none') {
+    badge.textContent = '✅ 활성화';
+    badge.className = 'lock-btn unlocked';
+    logout.style.display = 'flex';
+  } else {
+    badge.textContent = '🔒 코드 입력';
+    badge.className = 'lock-btn';
+    logout.style.display = 'none';
+  }
+  relayBtn.style.display = (track === 'builder') ? 'flex' : 'none';
+}
+
+// ─── 가이드 카드 ───
+const shownGuides = new Set();
+function showGuide(id, icon, title, body, btn) {
+  if (shownGuides.has(id)) return;
+  shownGuides.add(id);
+  dismissWelcome();
+  const area = document.getElementById('chatArea');
+  const div = document.createElement('div');
+  div.id = 'guide-' + id;
+  div.className = 'guide-card';
+  const btnHtml = btn ? `<button class="guide-btn" id="gb-${id}">${btn.label}</button>` : '';
+  div.innerHTML = `<button class="guide-close" id="gc-${id}">×</button><div class="guide-icon">${icon}</div><div class="guide-title">${title}</div><div class="guide-body">${body}</div>${btnHtml}`;
+  area.appendChild(div);
+  area.scrollTop = area.scrollHeight;
+  document.getElementById('gc-' + id).onclick = () => div.remove();
+  if (btn) document.getElementById('gb-' + id).onclick = () => { btn.fn(); div.remove(); };
+}
+
+function showFeatureTour(level, trackLabel) {
+  dismissWelcome();
+  const area = document.getElementById('chatArea');
+  const div = document.createElement('div');
+  div.className = 'feature-tour';
+  const isGstar = level === 'student' && trackLabel;
+  const greeting = isGstar
+    ? `✅ G-STAR ${trackLabel} 하네스 활성화! · 6 에이전트 세팅 완료`
+    : level === 'student' ? '✅ 활성화 완료!'
+    : '✅ 기능 활성화! 아래 순서대로 시작해보세요.';
+  const items = [
+    { icon:'⚙️', title:'1단계 · 엔진 연결', sub:'Ollama 또는 LM Studio를 선택하고 연결 확인', popup:'settings' },
+    { icon:'🤖', title:'2단계 · 에이전트 전환', sub: isGstar ? 'Manager G · 목표 · 전략 · 시간 · 실행 · 회고 — 6 에이전트 카드 확인' : `${agents.length}개 에이전트를 역할별로 전환`, popup:'agents' },
+    { icon:'🧠', title:'3단계 · 브레인팩 주입', sub:'.md 파일을 AI 지식으로 변환 — 나만의 두뇌 만들기', popup:'brain' },
+    { icon:'💬', title:'4단계 · 대화 시작', sub: isGstar ? 'Manager G에게 현재 상황을 먼저 이야기해보세요' : '아래 입력창에 메시지를 보내세요', popup:null },
+  ];
+  div.innerHTML = `<div class="tour-title">${greeting}</div>` +
+    items.map((item, i) => `<div class="tour-item" id="ti-${i}"><span class="tour-icon">${item.icon}</span><div><div class="tour-item-title">${item.title}</div><div class="tour-item-sub">${item.sub}</div></div><span class="tour-arrow">›</span></div>`).join('');
+  area.appendChild(div);
+  area.scrollTop = area.scrollHeight;
+  items.forEach((item, i) => {
+    document.getElementById('ti-' + i).onclick = () => {
+      if (item.popup) togglePopup(item.popup);
+      else focusInput();
+    };
+  });
+}
+
+// 유료 부서(마케팅) 전용 웰컴 — 사이드바는 통로, 무대는 워크스페이스.
+// 사용법·온보딩 안내는 UI에 넣지 않는다(코칭·강의 시간에 전달, 코칭자료/ 참고).
+function showDeptWelcome() {
+  dismissWelcome();
+  const area = document.getElementById('chatArea');
+  const div = document.createElement('div');
+  div.className = 'feature-tour';
+  div.innerHTML = '<div class="tour-title">✅ AI 마케팅부 활성화 — 6인 전담 팀이 출근했습니다.</div>' +
+    '<div class="tour-item" id="dw-open"><span class="tour-icon">🚀</span><div><div class="tour-item-title">마케팅부 워크스페이스 열기</div><div class="tour-item-sub">전략기획 · 카피라이터 · 콘텐츠 제작 · 분석가 · 발행 관리자 · QC</div></div><span class="tour-arrow">›</span></div>';
+  area.appendChild(div);
+  area.scrollTop = area.scrollHeight;
+  document.getElementById('dw-open').onclick = () => vscode.postMessage({ command: 'openWorkspace' });
+}
+
+// ─── 팝업 ───
+let activePopup = null;
+function togglePopup(name) {
+  const ids = { brain:'popBrain', agents:'popAgents', settings:'popSettings' };
+  const btns = { brain:'btnBrain', agents:'btnAgents', settings:'btnSettings' };
+  if (activePopup === name) { closePopups(); return; }
+  closePopups();
+  document.getElementById(ids[name]).classList.add('open');
+  if (btns[name]) document.getElementById(btns[name]).classList.add('active');
+  activePopup = name;
+
+  if (name === 'settings') showGuide('settings', '⚙️', 'AI 엔진을 먼저 연결하세요',
+    '<b>Ollama</b> 또는 <b>LM Studio</b> 중 하나를 선택하고<br><b>연결 확인</b>을 눌러주세요.<br>연결되면 모델 목록이 자동으로 불러와집니다.', null);
+  if (name === 'brain') showGuide('brain', '🧠', '브레인팩이란?',
+    'AI가 답변할 때 참고할 <b>나만의 지식 파일</b>입니다.<br>옵시디언 노트, 강의 메모, 정리 문서 등<br><b>.md 또는 .txt 파일</b>을 선택하면 에이전트의 두뇌가 됩니다.',
+    { label: '📂 지금 파일 선택하기 →', fn: () => { loadBrainPack(); closePopups(); } });
+  if (name === 'agents') showGuide('agents', '🤖', '에이전트란?',
+    `역할이 다른 <b>${agents.length}개의 AI 에이전트</b>를 전환하며 대화할 수 있습니다.<br>각 에이전트는 독립된 시스템 프롬프트와 브레인팩을 가집니다.<br>카드를 클릭하면 그 에이전트로 채팅이 전환됩니다.`, null);
+}
+function closePopups() {
+  ['popBrain','popAgents','popSettings'].forEach(id =>
+    document.getElementById(id)?.classList.remove('open'));
+  ['btnBrain','btnAgents','btnSettings'].forEach(id =>
+    document.getElementById(id)?.classList.remove('active'));
+  activePopup = null;
+}
+function showEnginePopup() { closePopups(); togglePopup('engine'); }
+function updateContext(val) {
+  currentContext = parseInt(val);
+  document.getElementById('contextVal').textContent = val;
+  vscode.postMessage({ command: 'setContextLength', length: currentContext });
+}
+
+// ─── 모델 드롭다운 ───
+function toggleModelDrop() {
+  document.getElementById('modelDrop').classList.toggle('open');
+}
+function fillModels(models) {
+  const dd = document.getElementById('modelDrop');
+  const inner = document.getElementById('modelSelectInner');
+  if (!models || !models.length) {
+    dd.innerHTML = '<div class="model-empty">설치된 모델 없음<br><span style="color:#2a2a4a;font-size:10px">ollama pull llama3</span></div>';
+    inner.innerHTML = '<option value="">설치된 모델 없음</option>';
+    return;
+  }
+  dd.innerHTML = models.map(m =>
+    `<div class="model-opt" onclick="pickModel('${m.name}')">
+      <span>${m.name}</span>
+      ${m.size ? `<span class="model-opt-size">${m.size}</span>` : ''}
+    </div>`
+  ).join('');
+  inner.innerHTML = '<option value="">-- 모델 선택 --</option>' +
+    models.map(m => `<option value="${m.name}">${m.name}${m.size ? ' ('+m.size+')' : ''}</option>`).join('');
+}
+function pickModel(name) {
+  document.getElementById('modelBtnText').textContent = name;
+  document.getElementById('modelDrop').classList.remove('open');
+  document.getElementById('modelSelectInner').value = name;
+  vscode.postMessage({ command: 'setModel', model: name });
+}
+function pickModelInner(name) {
+  if (!name) return;
+  document.getElementById('modelBtnText').textContent = name;
+  vscode.postMessage({ command: 'setModel', model: name });
+}
+document.addEventListener('click', e => {
+  if (!e.target.closest('#modelSelector'))
+    document.getElementById('modelDrop').classList.remove('open');
+});
+
+// ─── 에이전트 그리드 ───
+function renderAgentGrid() {
+  const grid = document.getElementById('agentGrid');
+  const locked = document.getElementById('agentLockedMsg');
+  if (accessLevel === 'none') {
+    grid.style.display = 'none'; locked.style.display = 'block'; return;
+  }
+  locked.style.display = 'none'; grid.style.display = 'grid';
+  grid.innerHTML = agents.map((a, i) =>
+    `<div class="agent-card-mini ${i===activeAgentIndex?'active':''}" onclick="selectAgent(${i})">
+      <span class="acm-edit" title="에이전트 편집 — 카드 프롬프트 붙여넣기" onclick="event.stopPropagation(); openAgentEdit(${i})">✏️</span>
+      <span class="acm-icon">${a.icon}</span>
+      <div class="acm-name">${esc(a.name)}</div>
+    </div>`
+  ).join('');
+}
+
+// ─── 에이전트 편집 (S1-4) ───
+let editIndex = -1;
+function openAgentEdit(i) {
+  const a = agents[i];
+  if (!a) return;
+  editIndex = i;
+  document.getElementById('editIcon').value = a.icon || '🤖';
+  document.getElementById('editName').value = a.name || '';
+  document.getElementById('editRole').value = a.role || '';
+  document.getElementById('editPrompt').value = a.systemPrompt || '';
+  closePopups();
+  document.getElementById('editOverlay').classList.add('open');
+  setTimeout(() => document.getElementById('editPrompt').focus(), 120);
+}
+function closeAgentEdit() {
+  document.getElementById('editOverlay').classList.remove('open');
+  editIndex = -1;
+}
+function saveAgentEdit() {
+  if (editIndex < 0) return;
+  const a = agents[editIndex];
+  const data = {
+    icon: document.getElementById('editIcon').value.trim() || '🤖',
+    name: document.getElementById('editName').value.trim() || a.name,
+    role: document.getElementById('editRole').value.trim(),
+    systemPrompt: document.getElementById('editPrompt').value,
+  };
+  Object.assign(a, data);
+  vscode.postMessage({ command: 'updateAgent', index: editIndex, data });
+  closeAgentEdit();
+  renderAgentGrid();
+  updateAgentBar();
+  setStatus(`✅ ${data.name} 에이전트 저장 완료 — 카드가 두뇌로 장착됐습니다`);
+}
+function selectAgent(i) {
+  activeAgentIndex = i;
+  vscode.postMessage({ command: 'selectAgent', index: i });
+  renderAgentGrid();
+  updateAgentBar();
+  syncBrain();
+  closePopups();
+}
+function updateAgentBar() {
+  const a = agents[activeAgentIndex];
+  if (!a) return;
+  document.getElementById('agentIcon').textContent = a.icon;
+  document.getElementById('agentName').textContent = a.name;
+}
+
+// ─── 브레인 ───
+function syncBrain() {
+  const a = agents[activeAgentIndex];
+  if (!a) return;
+  const has = !!a.brainContent;
+  const on = a.brainOn && has;
+  document.getElementById('brainToggleTitle').textContent = on ? '브레인 사용 ON ✓' : '브레인 사용 OFF';
+  document.getElementById('brainSubText').textContent = has
+    ? `주입됨 · ${Math.round(a.brainContent.length/1000)}KB`
+    : '지식 파일 (.md / .txt) 주입';
+  document.getElementById('brainTag').style.display = on ? 'inline' : 'none';
+}
+function toggleBrain() {
+  const a = agents[activeAgentIndex];
+  if (!a) return;
+  a.brainOn = !a.brainOn;
+  syncBrain();
+  vscode.postMessage({ command: 'toggleBrain', agentIndex: activeAgentIndex, enabled: a.brainOn });
+}
+function loadBrainPack() { vscode.postMessage({ command: 'loadBrainPack', agentIndex: activeAgentIndex }); }
+function clearBrain() {
+  agents[activeAgentIndex].brainContent = '';
+  agents[activeAgentIndex].brainOn = false;
+  syncBrain();
+  vscode.postMessage({ command: 'clearBrain' });
+}
+function browseVaultPath() { vscode.postMessage({ command: 'browseVaultPath' }); }
+function saveVaultTag(val) {
+  vaultTag = val || '#kingcle-ai';
+  vscode.postMessage({ command: 'setVaultTag', tag: vaultTag });
+  syncVaultTagSub();
+}
+function syncVaultTagSub() {
+  const sub = document.getElementById('vaultTagSubText');
+  if (sub) sub.textContent = `${vaultTag} 달린 노트 모두 주입`;
+}
+function loadFromObsidianTag() {
+  if (!vaultPath) {
+    togglePopup('settings');
+    setStatus('⚙️ 설정에서 볼트 경로를 먼저 설정해주세요');
+    return;
+  }
+  vscode.postMessage({ command: 'loadFromObsidianTag', agentIndex: activeAgentIndex });
+}
+function browseObsidianVault() { vscode.postMessage({ command: 'browseObsidianVault', agentIndex: activeAgentIndex }); }
+
+// ─── 채팅 ───
+function sendMessage() {
+  const box = document.getElementById('inputBox');
+  const text = box.value.trim();
+  if (!text || isThinking) return;
+  closePopups();
+  dismissWelcome();
+  addMsg('user', text);
+  box.value = ''; box.style.height = 'auto';
+  vscode.postMessage({ command: 'sendMessage', text });
+}
+function addMsg(role, text) {
+  const area = document.getElementById('chatArea');
+  const div = document.createElement('div');
+  div.className = `message ${role}`;
+  const icon = role === 'user' ? '👤' : (agents[activeAgentIndex]?.icon || '🤖');
+  div.innerHTML = `<div class="avatar">${icon}</div><div class="bubble">${esc(text).replace(/\n/g,'<br>')}</div>`;
+  area.appendChild(div);
+  area.scrollTop = area.scrollHeight;
+}
+function setThinking(on) {
+  isThinking = on;
+  document.getElementById('sendBtn').disabled = on;
+  const ex = document.getElementById('thinkDot');
+  if (on && !ex) {
+    const area = document.getElementById('chatArea');
+    const div = document.createElement('div');
+    div.id = 'thinkDot'; div.className = 'message assistant';
+    div.innerHTML = `<div class="avatar">${agents[activeAgentIndex]?.icon||'🤖'}</div><div class="thinking"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>`;
+    area.appendChild(div); area.scrollTop = area.scrollHeight;
+  } else if (!on && ex) { ex.remove(); }
+}
+let streamContent = '';
+function startStream(icon) {
+  document.getElementById('thinkDot')?.remove();
+  streamContent = '';
+  const area = document.getElementById('chatArea');
+  const div = document.createElement('div');
+  div.id = 'streamMsg'; div.className = 'message assistant';
+  div.innerHTML = `<div class="avatar">${icon}</div><div class="bubble" id="streamBubble"></div>`;
+  area.appendChild(div);
+  area.scrollTop = area.scrollHeight;
+}
+function appendStream(text) {
+  streamContent += text;
+  const bubble = document.getElementById('streamBubble');
+  if (!bubble) return;
+  bubble.innerHTML = esc(streamContent).replace(/\n/g, '<br>');
+  document.getElementById('chatArea').scrollTop = document.getElementById('chatArea').scrollHeight;
+}
+function endStream() {
+  isThinking = false;
+  document.getElementById('sendBtn').disabled = false;
+  document.getElementById('thinkDot')?.remove();
+  document.getElementById('streamMsg')?.removeAttribute('id');
+  document.getElementById('streamBubble')?.removeAttribute('id');
+}
+function clearHistory() {
+  document.getElementById('chatArea').innerHTML = '';
+  vscode.postMessage({ command: 'clearHistory' });
+}
+function esc(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function focusInput() { dismissWelcome(); document.getElementById('inputBox').focus(); }
+function dismissWelcome() {
+  const c = document.getElementById('welcomeCard');
+  if (c) c.remove();
+}
+function closeWelcomeIfDone() {}
+
+// ─── 설정 ───
+var ENGINE_BTN_IDS = { ollama:'btnOllama', lmstudio:'btnLM', claude:'btnClaude', codex:'btnCodex', gemini:'btnGemini' };
+function selectEngine(e) {
+  currentEngine = e;
+  Object.keys(ENGINE_BTN_IDS).forEach(function(k){
+    var el = document.getElementById(ENGINE_BTN_IDS[k]);
+    if (el) el.className = 'engine-pill' + (e===k ? ' active' : '');
+  });
+  vscode.postMessage({ command: 'setEngine', engine: e });
+  loadModels();
+}
+function showEnginePopup() { /* 더 이상 사용 안 함 */ }
+function loadModels() { vscode.postMessage({ command: 'getModels', engine: currentEngine }); }
+function testConnection() { vscode.postMessage({ command: 'testConnection' }); }
+function logout() { vscode.postMessage({ command: 'logout' }); }
+
+// ─── 잠금 화면 (코드 붙여넣기) ───
+function openLock() {
+  const el = document.getElementById('codeInput');
+  el.value = '';
+  document.getElementById('lockError').textContent = '';
+  document.getElementById('lockStatus').textContent = '· ENTER CODE ·';
+  document.getElementById('lockStatus').style.color = '';
+  document.getElementById('lockBtn').disabled = false;
+  document.getElementById('lockBtn').textContent = 'UNLOCK →';
+  document.getElementById('lockOverlay').classList.add('open');
+  setTimeout(() => el.focus(), 120);
+}
+function closeLock() { document.getElementById('lockOverlay').classList.remove('open'); }
+
+function onCodeInput() {
+  const el = document.getElementById('codeInput');
+  // 붙여넣기 시 앞뒤 공백·줄바꿈 제거 + 대문자화 (서버 검증도 대문자 정규화)
+  el.value = el.value.replace(/\s+/g, '').toUpperCase();
+  document.getElementById('lockStatus').textContent = el.value ? '· 코드 준비 완료 ·' : '· ENTER CODE ·';
+}
+function onCodeKey(e) {
+  if (e.key === 'Enter') { e.preventDefault(); submitCode(); }
+}
+function getCode() { return document.getElementById('codeInput').value.trim(); }
+function fillFreeCode() {
+  openLock();
+  setTimeout(() => {
+    const el = document.getElementById('codeInput');
+    el.value = '1111';
+    document.getElementById('lockStatus').textContent = '· 코드 준비 완료 ·';
+    document.getElementById('lockBtn').focus();
+  }, 150);
+}
+function submitCode() {
+  const code = getCode();
+  if (!code) { document.getElementById('lockError').textContent = '코드를 입력하거나 붙여넣어 주세요'; return; }
+  document.getElementById('lockError').textContent = '';
+  vscode.postMessage({ command: 'verifyCode', code });
+}
+
+// ─── 상태바 ───
+function setStatus(msg) {
+  const bar = document.getElementById('statusBar');
+  bar.textContent = msg; bar.className = 'status-bar active';
+  setTimeout(() => bar.className = 'status-bar', 3000);
+}
+
+// ─── 이벤트 ───
+document.getElementById('sendBtn').addEventListener('click', sendMessage);
+document.getElementById('inputBox').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+});
+document.getElementById('inputBox').addEventListener('input', function() {
+  this.style.height = 'auto';
+  this.style.height = Math.min(this.scrollHeight, 110) + 'px';
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeLock(); closePopups(); closeAgentEdit(); }
+});
+document.getElementById('lockOverlay').addEventListener('click', e => {
+  if (e.target === document.getElementById('lockOverlay')) closeLock();
+});
+document.getElementById('editOverlay').addEventListener('click', e => {
+  if (e.target === document.getElementById('editOverlay')) closeAgentEdit();
+});
+</script>
+</body>
+</html>
